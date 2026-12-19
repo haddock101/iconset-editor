@@ -1,0 +1,3 @@
+# files to exclude when pushing to host
+.DS_Store
+.htaccess
