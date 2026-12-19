@@ -1,5 +1,5 @@
 {
-  "name": "iconset",
+  "name": "iconset-editor",
   "private": true,
   "version": "1.0.0",
   "description": "Feathericons-style iconset extension with a browser for previewing and copying icons.",

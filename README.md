@@ -1,4 +1,4 @@
-# Iconset extension
+# iconset-editor
 
 An extension to the [Feather](https://feathericons.com) iconset: new glyphs drawn in the
 original style, plus a small web app to preview them (stroke width, size, color, dark mode)
