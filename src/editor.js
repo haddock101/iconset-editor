@@ -2,6 +2,8 @@ import { cleanSvg, parseSafeSvg } from "./clean-svg.js";
 import { fitToGrid } from "./fit-svg.js";
 import { copyText, downloadBlob, flashLabel } from "./files.js";
 import { createNodeProps } from "./node-props.js";
+import { roundSvg } from "./round-svg.js";
+import { askText, plainInput } from "./ask.js";
 import { NAME } from "./store.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
@@ -26,16 +28,21 @@ export function createEditor(dialog, { store }) {
     overlay: $(".editor-handles"),
     panel: $(".node-props"),
   });
+  plainInput(code);
   const sizes = $(".editor-sizes");
   const error = $(".editor-error");
   const status = $(".editor-status");
   const saveButton = $('[data-action="save"]');
   const duplicateButton = $('[data-action="duplicate"]');
   const deleteButton = $('[data-action="remove"]');
+  const renameButton = $('[data-action="rename"]');
   const historyButton = $('[data-action="history"]');
   const history = $(".history");
   const historyList = $(".history-list");
   const nodePanel = $(".node-props");
+  const roundDecimals = $(".round-decimals");
+  roundDecimals.value = localStorage.getItem("iconset-editor.round") ?? "1";
+  roundDecimals.addEventListener("change", () => localStorage.setItem("iconset-editor.round", roundDecimals.value));
   $(".editor-grid").innerHTML = gridSvg();
 
   let name = "";
@@ -76,6 +83,7 @@ export function createEditor(dialog, { store }) {
     saveButton.disabled = !isValid() || !(isDirty() || isNew);
     duplicateButton.disabled = !isValid();
     $('[data-action="cleanUp"]').disabled = !isValid();
+    $('[data-action="round"]').disabled = !isValid();
     $('[data-action="revert"]').disabled = !isDirty();
   }
 
@@ -86,6 +94,7 @@ export function createEditor(dialog, { store }) {
     saveButton.hidden = !can.edit;
     duplicateButton.hidden = !can.edit;
     deleteButton.hidden = !can.delete || isNew;
+    renameButton.hidden = !can.edit || isNew;
     historyButton.hidden = !can.history || (isNew && !store.wasDeleted(name));
     if (historyButton.hidden) showHistory(false);
     if (dialog.open && JSON.stringify(can) !== before) updateStatus();
@@ -122,6 +131,30 @@ export function createEditor(dialog, { store }) {
     saveButton.disabled = false;
     if (replace) return save(current.revision);
     updateStatus(`Not saved: “${name}” changed meanwhile. Open History to compare, or Save again to replace it.`);
+  }
+
+  /** Rename the saved icon; unsaved edits stay in the editor, under the new name. */
+  async function rename() {
+    const input = await askText({ title: `Rename “${name}”`, message: "Letters, digits and hyphens.", value: name, submit: "Rename" });
+    if (input === null) return;
+    const newName = toIconName(input);
+    if (newName === name) return;
+    if (!NAME.test(newName)) return updateStatus("Use letters, digits and hyphens for the name.");
+    if (exists(newName)) return updateStatus(`An icon named “${newName}” already exists.`);
+    const oldName = name;
+    try {
+      await store.rename(oldName, newName);
+    } catch (err) {
+      return updateStatus(`Rename failed: ${err.message}`);
+    }
+    name = newName;
+    nameEl.textContent = name;
+    updateStatus(
+      store.mode === "files"
+        ? `Renamed src/icons/${oldName}.svg to ${name}.svg`
+        : `Renamed from “${oldName}”; the history came along.`,
+    );
+    if (!history.hidden) loadHistory();
   }
 
   async function remove() {
@@ -195,7 +228,12 @@ export function createEditor(dialog, { store }) {
   async function duplicate() {
     if (!can.edit || duplicateButton.disabled) return;
     const note = isDirty() ? `\n\nYour unsaved edits go into the copy; “${name}” itself stays unchanged.` : "";
-    const input = prompt(`Name for the copy of “${name}”:${note}`, uniqueName(copyName(name)));
+    const input = await askText({
+      title: `Duplicate “${name}”`,
+      message: `Name for the copy.${note}`,
+      value: uniqueName(copyName(name)),
+      submit: "Duplicate",
+    });
     if (input === null) return;
 
     const newName = toIconName(input);
@@ -233,10 +271,24 @@ export function createEditor(dialog, { store }) {
     save: () => save(),
     duplicate,
     remove,
+    rename,
     history: () => showHistory(history.hidden),
     revert() {
       code.value = saved;
       render();
+    },
+    round() {
+      const decimals = Number(roundDecimals.value);
+      const step = roundDecimals.selectedOptions[0].textContent;
+      const result = roundSvg(code.value, decimals, code.selectionStart);
+      if (!result.changed) return updateStatus(`Every coordinate is already a multiple of ${step}.`);
+      // Replace through insertText, so ⌘Z undoes the rounding
+      code.focus();
+      code.select();
+      if (!document.execCommand("insertText", false, result.text)) code.value = result.text;
+      code.setSelectionRange(result.caret, result.caret);
+      render();
+      updateStatus(`Rounded ${result.changed} number${result.changed === 1 ? "" : "s"} to multiples of ${step}. ⌘Z undoes it.`);
     },
     cleanUp() {
       const result = cleanSvg(code.value);
@@ -298,9 +350,14 @@ export function createEditor(dialog, { store }) {
     render();
     dialog.showModal();
     props.update(); // positions handles now that the dialog is laid out
+    code.scrollTop = 0;
+    // On touch screens, focusing would pop up the keyboard over the preview; tap to type instead.
+    if (matchMedia("(pointer: coarse)").matches) {
+      document.activeElement?.blur();
+      return;
+    }
     code.focus();
     code.setSelectionRange(0, 0);
-    code.scrollTop = 0;
   }
 
   return {
@@ -309,8 +366,8 @@ export function createEditor(dialog, { store }) {
     },
 
     /** Ask for a name, then open a starter icon that Save creates. */
-    create() {
-      const input = prompt("Name for the new icon (letters, digits and hyphens):", "");
+    async create() {
+      const input = await askText({ title: "New icon", message: "Name for the new icon: letters, digits and hyphens.", submit: "Create" });
       if (input === null) return;
       const newName = toIconName(input);
       if (!NAME.test(newName)) return alert("Use letters, digits and hyphens for the name.");

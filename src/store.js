@@ -10,7 +10,7 @@ export const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
  *   bundled set (src/icons, not imported yet) are still shown; saving one imports it first,
  *   so its history starts with the built-in version. Editing needs an editor account.
  * - "files": `npm run dev` without VITE_API_URL. Saves write src/icons through the dev-server
- *   plugin; no accounts, delete or history.
+ *   plugin; no accounts, delete or history (rename renames the file).
  *
  * Icons are {name, svg, revision}; revision is null for icons the database doesn't have.
  */
@@ -98,7 +98,7 @@ export function createStore(bundled) {
      */
     async save(name, svg, base = store.get(name)?.revision) {
       if (mode === "files") {
-        await writeFile("PUT", name, svg);
+        await writeFile("PUT", name, { svg });
         return remember({ name, svg, revision: null });
       }
       if (base == null) base = await importOne(name);
@@ -107,10 +107,25 @@ export function createStore(bundled) {
 
     async create(name, svg) {
       if (mode === "files") {
-        await writeFile("POST", name, svg);
+        await writeFile("POST", name, { svg });
         return remember({ name, svg, revision: null });
       }
       return remember(await request("POST", "/icons", { name, svg }));
+    },
+
+    /** Rename, taking the whole history along; the old name is left as deleted. */
+    async rename(name, to) {
+      if (mode === "files") {
+        await writeFile("PATCH", name, { to });
+        const icon = { ...store.get(name), name: to };
+        builtIn = builtIn.filter((b) => b.name !== name); // HMR brings the renamed file soon after
+        return remember(icon);
+      }
+      if (store.get(name)?.revision == null) await importOne(name);
+      const icon = await request("POST", `/icons/${name}/rename`, { to });
+      stored.delete(name);
+      deleted.add(name);
+      return remember(icon);
     },
 
     async remove(name) {
@@ -162,11 +177,11 @@ export function createStore(bundled) {
   return store;
 }
 
-async function writeFile(method, name, svg) {
+async function writeFile(method, name, body) {
   const res = await fetch(FILE_ENDPOINT + encodeURIComponent(name), {
     method,
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ svg }),
+    body: JSON.stringify(body),
   });
   const { message } = await res.json();
   if (!res.ok) throw new Error(message);

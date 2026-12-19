@@ -31,7 +31,9 @@ can add, change and delete icons from the browser and every change is kept as a 
   whether to replace their version (it stays in the history) or keep editing.
 - **History** lists an icon's revisions with a thumbnail, date and author; pick one to load it,
   Save to make it current. **Delete** keeps the history: create a **New icon** with the same name to bring any
-  revision back.
+  revision back. **Rename** takes the whole history along (with a "Renamed from" entry on top);
+  the old name is left as deleted, so its built-in copy stays hidden and `pull-icons` removes its
+  file. Renaming back works too.
 - The **database is the source of truth**. Icons in `src/icons` it doesn't have yet are still shown
   (and imported on their first save); the **Import them** banner copies all of them in at once.
   `npm run pull-icons` writes the database's icons into `src/icons` (and removes deleted ones), so
@@ -93,9 +95,15 @@ stays where it is. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
 
-On the site, **Save** (⌘S / Ctrl+S), **Duplicate**, **New icon**, **Delete** and **History** go to
+**Round** rounds every coordinate to the precision picked next to it (1, 0.1, 0.01 or 0.001):
+path data, polyline/polygon points and the positions and sizes of shapes; viewBox, stroke widths
+and transforms are left alone. In paths the absolute points are rounded, and relative commands are
+rewritten from the rounded points, so errors don't add up along the path. Radii and sizes never
+round down to 0. ⌘Z undoes it.
+
+On the site, **Save** (⌘S / Ctrl+S), **Duplicate**, **Rename**, **New icon**, **Delete** and **History** go to
 the icon database (see above). Under plain `npm run dev`, **Save** writes the change back to
-`src/icons/<name>.svg` via a small dev-server plugin ([`vite-plugins/save-icons.js`](vite-plugins/save-icons.js)), and the
+`src/icons/<name>.svg` (and **Rename** renames the file) via a small dev-server plugin ([`vite-plugins/save-icons.js`](vite-plugins/save-icons.js)), and the
 grid updates in place. **Duplicate** saves what's in the editor as a new icon (suggested name
 `<name>-copy`; any unsaved edits go into the copy, the original stays unchanged) and switches to
 it. **Clean up** normalizes SVG pasted from a drawing app to the set's conventions: the

@@ -20,6 +20,7 @@ function apiIndex(): array {
             'PUT /icons/{name} {svg, base_revision, note?}',
             'DELETE /icons/{name} {base_revision}',
             'GET /icons/{name}/revisions',
+            'POST /icons/{name}/rename {to}',
             'POST /icons/import {icons: [{name, svg}]}',
             'POST /auth/register {email, password}',
             'POST /auth/login {email, password}',

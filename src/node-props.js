@@ -2,6 +2,7 @@
 // editable fields, highlighted in the preview with handles that can be dragged. Every change is
 // written into the markup at the exact place the value sits, so the text stays the source of truth.
 
+import { plainInput } from "./ask.js";
 import {
   PLAIN_NUMBER,
   SEGMENT_LABELS,
@@ -159,7 +160,7 @@ export function createNodeProps({ code, render, overlay, panel }) {
     label.className = `prop prop--${field.kind}`;
     const input = document.createElement("input");
     input.dataset.field = i;
-    input.spellcheck = false;
+    plainInput(input);
     if (field.kind === "flag") {
       input.type = "checkbox";
       label.append(input, Object.assign(document.createElement("span"), { textContent: field.label }));

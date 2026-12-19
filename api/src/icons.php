@@ -7,10 +7,11 @@
 //   PUT    /icons/{name} {svg, base_revision, note?}   save a new version
 //   DELETE /icons/{name} {base_revision}               delete (a revision without svg)
 //   GET    /icons/{name}/revisions     every version, newest first
+//   POST   /icons/{name}/rename {to}   rename, taking the whole history along
 //   POST   /icons/import {icons: [{name, svg}]}        add icons that the database has never had
 //
 // Everything but GET /icons needs a signed-in editor. Revisions are only ever added, never
-// changed. Saving and deleting name the revision they started from (base_revision): if someone
+// changed (except for the name they belong to, when an icon is renamed). Saving and deleting name the revision they started from (base_revision): if someone
 // else saved in between, the answer is 409 with the current version, so nothing is overwritten
 // unseen.
 
@@ -66,6 +67,38 @@ function lockIcon(PDO $pdo, string $name): ?array {
     );
     $stmt->execute([$name]);
     return $stmt->fetch() ?: null;
+}
+
+// Every revision moves to the new name, and gets a "Renamed from" revision on top so the history
+// shows who renamed it when. The old name keeps a deletion revision ("Renamed to"), so the
+// built-in copy of the icon under the old name stays hidden and pull-icons removes its file.
+function renameIcon(PDO $pdo, string $from, string $to, int $userId): array {
+    // Lock both names in a fixed order, so two renames can't deadlock each other
+    $names = [$from, $to];
+    sort($names);
+    $locked = array_combine($names, array_map(fn ($n) => lockIcon($pdo, $n), $names));
+    $icon = $locked[$from];
+    if (!$icon || $icon['deleted']) {
+        fail(404, "No icon named \"$from\"");
+    }
+    if ($locked[$to] && !$locked[$to]['deleted']) {
+        fail(409, "An icon named \"$to\" already exists");
+    }
+    if ($locked[$to]) {
+        // A deleted name can be taken over if it never had a drawing of its own, e.g. renaming
+        // back after a rename: its "Renamed to" entries then become part of this history.
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM icon_revisions WHERE icon = ? AND svg IS NOT NULL');
+        $stmt->execute([$to]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            fail(409, "\"$to\" was used before and has its own history: pick another name");
+        }
+        $pdo->prepare('DELETE FROM icons WHERE name = ?')->execute([$to]);
+    }
+    $pdo->prepare('UPDATE icon_revisions SET icon = ? WHERE icon = ?')->execute([$to, $from]);
+    $pdo->prepare('DELETE FROM icons WHERE name = ?')->execute([$from]);
+    addRevision($pdo, $to, $icon['svg'], $userId, "Renamed from \"$from\"");
+    addRevision($pdo, $from, null, $userId, "Renamed to \"$to\"");
+    return lockIcon($pdo, $to);
 }
 
 function addRevision(PDO $pdo, string $name, ?string $svg, int $userId, ?string $note): int {
@@ -184,6 +217,19 @@ function iconsRoute(string $method, array $segments): void {
             'created_at' => iso($r['created_at']),
             'author' => $r['email'],
         ], $stmt->fetchAll())]);
+        return;
+    }
+    if ($sub === 'rename') {
+        if ($method !== 'POST') {
+            methodNotAllowed();
+        }
+        $user = requireEditor();
+        $to = iconName(body()['to'] ?? null);
+        if ($to === $name) {
+            fail(400, 'The new name is the same as the old one');
+        }
+        $icon = transaction(fn (PDO $pdo) => renameIcon($pdo, $name, $to, (int) $user['id']));
+        respond(formatIcon($icon));
         return;
     }
     if ($sub !== null) {

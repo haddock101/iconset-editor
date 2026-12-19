@@ -1130,3 +1130,86 @@ html:has(.editor[open]) {
   color: var(--muted);
   text-align: center;
 }
+
+/* Round button with its precision attached. */
+.round-group {
+  display: inline-flex;
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
+.round-group .button {
+  border-radius: 7px 0 0 7px;
+  box-shadow: none;
+}
+
+.round-decimals {
+  padding: 0 0.4rem;
+  border: 0;
+  border-left: 1px solid var(--hint-bg);
+  border-radius: 0 7px 7px 0;
+  background: var(--panel-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+/* ---------- Phones and tablets ---------- */
+
+/* iOS zooms into any text field under 16px when it gets focus, and doesn't zoom back out,
+   leaving dialogs half off screen. Touch screens get 16px in every field instead.
+   (!important: the fields set their own smaller sizes in more specific rules above.) */
+@media (pointer: coarse) {
+  input:not([type="range"], [type="checkbox"], [type="radio"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Small screens: the editor takes the whole screen instead of floating with a margin. */
+@media (max-width: 640px) {
+  .editor {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .editor-body {
+    flex: 1;
+    padding: var(--gap);
+  }
+
+  .editor-code {
+    min-height: 12rem;
+  }
+
+  .editor-footer {
+    padding: var(--gap);
+    padding-bottom: max(var(--gap), env(safe-area-inset-bottom));
+  }
+
+  .editor-status {
+    flex-basis: 100%;
+  }
+}
+
+/* Text questions (askText in ask.js), in place of prompt(). */
+.ask-message {
+  white-space: pre-line;
+}
+
+.ask-input {
+  padding: calc(var(--gap) / 2);
+  border: 0;
+  border-radius: 5px;
+  background: var(--card-bg);
+  box-shadow: var(--inset-shadow);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+}
