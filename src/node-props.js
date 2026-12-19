@@ -27,20 +27,26 @@ const HIDDEN_ATTRIBUTES = new Set(["d", "points"]); // edited per command / per 
  * code: the markup <textarea>; render: the element holding the rendered preview <svg>;
  * overlay: an <svg> on top of the preview for handles; panel: the properties section.
  */
-export function createNodeProps({ code, render, overlay, panel }) {
+export function createNodeProps({ code, render, overlay, panel, undo }) {
   const title = panel.querySelector(".node-props-title");
   const fieldsEl = panel.querySelector(".node-props-fields");
   const hint = panel.querySelector(".node-props-hint");
   const typesEl = panel.querySelector(".node-props-types");
   let current = null; // the selection, with its fields and handles
+  let drags = 0;
   let fieldsKey = "";
 
-  /** Write edits into the markup and re-render; the caret follows the text it was in. */
-  function commit(edits, caret = code.selectionStart) {
+  /**
+   * Write edits into the markup and re-render; the caret follows the text it was in.
+   * `group`: edits that belong together make one undo step (see undo.js).
+   */
+  function commit(edits, caret = code.selectionStart, group = null, hold = false) {
     const result = applyEdits(code.value, edits, caret);
     if (result.text === code.value) return;
+    undo.beforeChange();
     code.value = result.text;
     code.setSelectionRange(result.caret, result.caret);
+    undo.record(group, { hold });
     code.dispatchEvent(new Event("input")); // the editor re-renders, then calls update()
   }
 
@@ -177,7 +183,9 @@ export function createNodeProps({ code, render, overlay, panel }) {
     if (!field) return;
     const valid = field.kind === "number" ? PLAIN_NUMBER.test(value) : !/["<]/.test(value);
     input.classList.toggle("is-invalid", !valid);
-    if (valid) commit([{ start: field.start, end: field.end, value: value.trim() }]);
+    // Typing or stepping in one field is one undo step; each flag toggle is its own.
+    const group = field.kind === "flag" ? null : `field:${current.index}:${input.dataset.field}`;
+    if (valid) commit([{ start: field.start, end: field.end, value: value.trim() }], code.selectionStart, group);
   }
 
   fieldsEl.addEventListener("input", (event) => {
@@ -253,6 +261,7 @@ export function createNodeProps({ code, render, overlay, panel }) {
     if (index == null) return;
     event.preventDefault(); // keep the text cursor (and so the selection) where it is
     overlay.classList.add("is-dragging");
+    const group = `drag:${++drags}`; // the whole drag is one undo step
     const move = (ev) => {
       const handle = current?.handles[index];
       const ctm = current?.target?.getScreenCTM();
@@ -260,7 +269,7 @@ export function createNodeProps({ code, render, overlay, panel }) {
       const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
       const step = ev.altKey ? SNAP_FINE : SNAP;
       const snap = (v) => Math.round(v / step) * step;
-      commit(handle.write([snap(q.x), snap(q.y)], snap));
+      commit(handle.write([snap(q.x), snap(q.y)], snap), code.selectionStart, group, true);
     };
     const up = () => {
       overlay.classList.remove("is-dragging");
@@ -308,7 +317,7 @@ export function createNodeProps({ code, render, overlay, panel }) {
     event.preventDefault();
     const step = 10 ** -num.decimals * (event.shiftKey ? 10 : 1);
     const value = (num.value + dir * step).toFixed(num.decimals);
-    commit([{ start: num.start, end: num.end, value: value === "-0" ? "0" : value }], num.end);
+    commit([{ start: num.start, end: num.end, value: value === "-0" ? "0" : value }], num.end, `nudge:${num.start}`);
   });
 
   return { update };

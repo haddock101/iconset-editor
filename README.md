@@ -120,11 +120,17 @@ stays where it is. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
 
+**Undo / Redo** (↶ ↷ in the editor's header, ⌘Z / ⇧⌘Z, Ctrl+Z / Ctrl+Y) cover everything: typing in
+the markup and every node property edit. Each edit is one step: a whole handle drag, typing in one
+field, a burst of ⌥↑/⌥↓ nudges on one number, a type or Split/Delete button, Round, Clean up,
+Revert, a pasted SVG's resize or loading a revision from History. Typing in the markup is grouped
+like a text editor's. Opening another icon starts a fresh history.
+
 **Round** rounds every coordinate to the precision picked next to it (1, 0.1, 0.01 or 0.001):
 path data, polyline/polygon points and the positions and sizes of shapes; viewBox, stroke widths
 and transforms are left alone. In paths the absolute points are rounded, and relative commands are
 rewritten from the rounded points, so errors don't add up along the path. Radii and sizes never
-round down to 0. ⌘Z undoes it.
+round down to 0.
 
 On the site, **Save** (⌘S / Ctrl+S), **Duplicate**, **Rename**, **New icon**, **Delete** and **History** go to
 the icon database (see above). Under plain `npm run dev`, **Save** writes the change back to

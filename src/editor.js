@@ -4,6 +4,7 @@ import { copyText, downloadBlob, flashLabel } from "./files.js";
 import { createNodeProps } from "./node-props.js";
 import { roundSvg } from "./round-svg.js";
 import { askText, plainInput } from "./ask.js";
+import { createUndo } from "./undo.js";
 import { NAME } from "./store.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
@@ -22,11 +23,13 @@ export function createEditor(dialog, { store }) {
   const nameEl = $(".editor-name");
   const code = $(".editor-code");
   const canvas = $(".editor-render");
+  const undo = createUndo(code, { onRestore: () => render() });
   const props = createNodeProps({
     code: $(".editor-code"),
     render: canvas,
     overlay: $(".editor-handles"),
     panel: $(".node-props"),
+    undo,
   });
   plainInput(code);
   const sizes = $(".editor-sizes");
@@ -85,6 +88,8 @@ export function createEditor(dialog, { store }) {
     $('[data-action="cleanUp"]').disabled = !isValid();
     $('[data-action="round"]').disabled = !isValid();
     $('[data-action="revert"]').disabled = !isDirty();
+    $('[data-action="undo"]').disabled = !undo.canUndo();
+    $('[data-action="redo"]').disabled = !undo.canRedo();
   }
 
   /** Show or hide what this visitor may use; called on open and when they sign in or out. */
@@ -209,8 +214,7 @@ export function createEditor(dialog, { store }) {
           .filter(Boolean)
           .join(" · ");
         button.addEventListener("click", () => {
-          code.value = revision.svg;
-          render();
+          replaceCode(revision.svg, 0);
           for (const other of historyList.querySelectorAll(".history-item")) {
             other.classList.toggle("is-loaded", other === button);
           }
@@ -273,29 +277,24 @@ export function createEditor(dialog, { store }) {
     remove,
     rename,
     history: () => showHistory(history.hidden),
+    undo: () => undo.undo(),
+    redo: () => undo.redo(),
     revert() {
-      code.value = saved;
-      render();
+      replaceCode(saved);
     },
     round() {
       const decimals = Number(roundDecimals.value);
       const step = roundDecimals.selectedOptions[0].textContent;
       const result = roundSvg(code.value, decimals, code.selectionStart);
       if (!result.changed) return updateStatus(`Every coordinate is already a multiple of ${step}.`);
-      // Replace through insertText, so ⌘Z undoes the rounding
-      code.focus();
-      code.select();
-      if (!document.execCommand("insertText", false, result.text)) code.value = result.text;
-      code.setSelectionRange(result.caret, result.caret);
-      render();
+      replaceCode(result.text, result.caret);
       updateStatus(`Rounded ${result.changed} number${result.changed === 1 ? "" : "s"} to multiples of ${step}. ⌘Z undoes it.`);
     },
     cleanUp() {
       const result = cleanSvg(code.value);
       if (result.error) return;
       if (result.svg === code.value.trim()) return updateStatus(["Already clean.", ...result.notes].join(" "));
-      code.value = result.svg;
-      render();
+      replaceCode(result.svg);
       updateStatus(["Cleaned up; review it, then Save.", ...result.notes].join(" "));
     },
     async copy(button) {
@@ -316,10 +315,23 @@ export function createEditor(dialog, { store }) {
     event.preventDefault(); // Esc: go through the unsaved-changes check
     close();
   });
-  dialog.addEventListener("keydown", (event) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "s") {
+  // On the whole page, not just the dialog: after a drag, focus can be on the page itself
+  // (the property field it was in got rebuilt).
+  document.addEventListener("keydown", (event) => {
+    if (!dialog.open || document.querySelector(".ask-dialog[open]")) return;
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    if (mod && key === "s") {
       event.preventDefault();
       save();
+    } else if (mod && key === "z") {
+      // ⌘Z / ⇧⌘Z (Ctrl on Windows and Linux), also from the property fields
+      event.preventDefault();
+      if (event.shiftKey) undo.redo();
+      else undo.undo();
+    } else if (event.ctrlKey && key === "y") {
+      event.preventDefault();
+      undo.redo();
     }
   });
   code.addEventListener("input", render);
@@ -331,13 +343,21 @@ export function createEditor(dialog, { store }) {
     const fitted = fitToGrid(pasted);
     if (!fitted) return;
     event.preventDefault();
-    // insertText keeps the paste undoable with ⌘Z; setRangeText where that isn't supported.
-    if (!document.execCommand("insertText", false, fitted.svg)) {
-      code.setRangeText(fitted.svg, code.selectionStart, code.selectionEnd, "end");
-      code.dispatchEvent(new Event("input"));
-    }
+    undo.beforeChange();
+    code.setRangeText(fitted.svg, code.selectionStart, code.selectionEnd, "end");
+    undo.record();
+    render();
     updateStatus(`Resized from viewBox “${fitted.from}” to 24×24. Clean up matches it to the set's style.`);
   });
+
+  /** Replace the whole markup as one undo step (Revert, Clean up, Round, a loaded revision). */
+  function replaceCode(text, caret = Math.min(code.selectionStart, text.length)) {
+    undo.beforeChange();
+    code.value = text;
+    code.setSelectionRange(caret, caret);
+    undo.record();
+    render();
+  }
 
   function show(iconName, svg, asNew) {
     name = iconName;
@@ -345,6 +365,8 @@ export function createEditor(dialog, { store }) {
     isNew = asNew;
     nameEl.textContent = name;
     code.value = saved;
+    code.setSelectionRange(0, 0);
+    undo.reset();
     showHistory(false);
     applyPermissions();
     render();

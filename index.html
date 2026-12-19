@@ -104,6 +104,10 @@
     <dialog id="editor" class="editor" aria-labelledby="editor-title">
       <header class="editor-header">
         <h2 id="editor-title">Edit <span class="editor-name"></span></h2>
+        <div class="editor-undo" role="group" aria-label="Undo and redo">
+          <button type="button" class="button" data-action="undo" aria-label="Undo" title="Undo (⌘Z)">↶</button>
+          <button type="button" class="button" data-action="redo" aria-label="Redo" title="Redo (⇧⌘Z)">↷</button>
+        </div>
         <button type="button" class="editor-close" data-action="close" aria-label="Close">✕</button>
       </header>
       <div class="editor-body">

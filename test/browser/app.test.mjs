@@ -286,7 +286,7 @@ describe("clean up, round and paste", { skip }, () => {
       t.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
     assert.match(await editor.code(), /viewBox="0 0 24 24"/);
     assert.match(await editor.status(), /^Resized from viewBox “0 0 48 48” to 24×24/);
-    await page.js(`document.execCommand('undo')`);
+    await page.key("z", { code: "KeyZ", keyCode: 90, modifiers: 4 });
     assert.match(await editor.code(), /viewBox="0 0 24 24"[^]*M18,8c0,7/, "⌘Z brings back what was there");
     await done();
   });
@@ -389,6 +389,110 @@ describe("node properties", { skip }, () => {
     assert.equal(afterSplit.match(/[a-zA-Z]/g).length, 8, afterSplit); // bell's 7 commands + 1
     await page.js(`document.querySelector('[data-op=delete]').click()`);
     assert.equal((await editor.code()).match(/d="([^"]*)"/)[1].match(/[a-zA-Z]/g).length, 7);
+    await done();
+  });
+});
+
+describe("undo", { skip }, () => {
+  const CMD = 4; // ⌘ (Meta) in DevTools modifiers
+  const SHIFT = 8;
+
+  it("undoes and redoes property edits as whole steps, with the buttons and ⌘Z / ⇧⌘Z", async () => {
+    const { page, editor, done } = await app();
+    const d = async () => (await editor.code()).match(/d="([^"]*)"/)[1];
+    const undoKey = () => page.key("z", { code: "KeyZ", keyCode: 90, modifiers: CMD });
+    const redoKey = () => page.key("z", { code: "KeyZ", keyCode: 90, modifiers: CMD | SHIFT });
+    const buttons = () => page.js(`[document.querySelector('[data-action=undo]').disabled, document.querySelector('[data-action=redo]').disabled]`);
+    const field = (i) => `document.querySelectorAll('.prop input')[${i}]`;
+
+    await editor.open("bell");
+    const original = await d();
+    assert.deepEqual(await buttons(), [true, true], "nothing to undo or redo on open");
+
+    // Typing into a field, character by character: one step
+    await editor.caretAt("c0,7", 2);
+    for (const value of ["1", "12", "12."]) {
+      await page.js(`(() => { const i = ${field(4)}; i.focus(); i.value = '${value}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    }
+    await page.js(`(() => { const i = ${field(4)}; i.value = '12.5'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.match(await d(), /^M18,8c0,7,3,9,12\.5,9/);
+    // ↑ three times in another field: one step
+    await page.js(`${field(5)}.focus()`);
+    for (let k = 0; k < 3; k++) await page.key("ArrowUp", { keyCode: 38 });
+    assert.match(await d(), /^M18,8c0,7,3,9,12\.5,12/);
+    assert.deepEqual(await buttons(), [false, true]);
+
+    await undoKey(); // from inside the field
+    assert.match(await d(), /^M18,8c0,7,3,9,12\.5,9H/, "the three steps of ↑ undo together");
+    await page.click('[data-action="undo"]');
+    assert.equal(await d(), original, "the typing undoes in one go");
+    assert.deepEqual(await buttons(), [true, false]);
+    await redoKey();
+    assert.match(await d(), /^M18,8c0,7,3,9,12\.5,9H/);
+    await page.click('[data-action="redo"]');
+    assert.match(await d(), /^M18,8c0,7,3,9,12\.5,12/);
+
+    // A drag, however many moves: one step (the first control point, which is on the canvas)
+    const before = await d();
+    const r = await page.js(`JSON.parse(JSON.stringify(document.querySelector('.handle[data-handle="0"]').getBoundingClientRect()))`);
+    const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+    await page.mouse(x, y, { type: "mousePressed" });
+    for (let k = 1; k <= 10; k++) {
+      await page.mouse(x + k * 3, y + k * 2, { type: "mouseMoved" });
+      await sleep(150); // slower than the 1 s merge window in total
+    }
+    await page.mouse(x + 30, y + 20, { type: "mouseReleased" });
+    assert.notEqual(await d(), before);
+    await undoKey();
+    assert.equal(await d(), before, "the whole drag undoes in one step");
+
+    // Type change and split are a step each; the caret comes back
+    await editor.caretAt("H3", 1);
+    await page.js(`document.querySelector('.type-button[data-type=C]').click()`);
+    await page.js(`document.querySelector('[data-op=split]').click()`);
+    await undoKey();
+    await undoKey();
+    assert.equal(await d(), before);
+    assert.equal(await page.js(`(() => { const t = document.querySelector('.editor-code'); return t.value.slice(t.selectionStart - 1, t.selectionStart + 1); })()`), "H3");
+
+    // ⌥↑ nudges on one number: one step
+    await editor.caretAt("A6,6", 1);
+    for (let k = 0; k < 4; k++) await page.key("ArrowUp", { keyCode: 38, modifiers: 1 });
+    assert.match(await d(), /A10,6/);
+    await undoKey();
+    assert.match(await d(), /A6,6/);
+    await done();
+  });
+
+  it("undoes Round, Clean up, Revert, a pasted SVG and typing; a new icon starts a new history", async () => {
+    const { page, editor, done } = await app();
+    const undoKey = () => page.key("z", { code: "KeyZ", keyCode: 90, modifiers: CMD });
+    await editor.open("bell");
+    const original = await editor.code();
+
+    await editor.action("round");
+    await editor.action("cleanUp");
+    const cleaned = await editor.code();
+    await editor.action("revert");
+    assert.equal(await editor.code(), original);
+    await undoKey();
+    assert.equal(await editor.code(), cleaned, "Revert undoes");
+    await undoKey();
+    await undoKey();
+    assert.equal(await editor.code(), original, "Clean up and Round undo");
+
+    // Typing in the markup: a burst is one step
+    await page.js(`(() => { const t = document.querySelector('.editor-code'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
+    await page.send("Input.insertText", { text: "<" });
+    await page.send("Input.insertText", { text: "!" });
+    await page.send("Input.insertText", { text: "-- x -->" });
+    assert.ok((await editor.code()).endsWith("<!-- x -->"));
+    await undoKey();
+    assert.equal(await editor.code(), original);
+
+    await editor.close();
+    await editor.open("calendar");
+    assert.equal(await page.js(`document.querySelector('[data-action=undo]').disabled`), true, "a fresh history per icon");
     await done();
   });
 });
