@@ -5,3 +5,4 @@ api/.env
 
 # local notes with credentials
 db.txt
+backups/

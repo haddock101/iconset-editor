@@ -6,7 +6,7 @@ RewriteCond %{HTTP:Authorization} .
 RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 # Never serve .env, sql or helper files directly
-<FilesMatch "^(\.env|.*\.sql|db\.php)$">
+<FilesMatch "^(\.env.*|.*\.sql|db\.php|backup\.php)$">
     Require all denied
 </FilesMatch>
 

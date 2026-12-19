@@ -163,11 +163,14 @@ export function createEditor(dialog, { store }) {
         button.dataset.revision = revision.id;
         const label = revision.deleted ? "Deleted" : revision.id === current ? "Current" : "";
         button.innerHTML = `
+          <span class="history-thumb" aria-hidden="true"></span>
           <span class="history-id">#${revision.id}</span>
           <span class="history-when"></span>
           <span class="history-tag"></span>
           <span class="history-who"></span>`;
         button.querySelector(".history-when").textContent = formatDate(revision.created_at);
+        const thumb = revision.svg && parseSafeSvg(revision.svg).svg;
+        if (thumb) button.querySelector(".history-thumb").append(document.importNode(thumb, true));
         button.querySelector(".history-tag").textContent = label;
         button.querySelector(".history-who").textContent = [revision.author ?? "removed account", revision.note]
           .filter(Boolean)
@@ -175,6 +178,9 @@ export function createEditor(dialog, { store }) {
         button.addEventListener("click", () => {
           code.value = revision.svg;
           render();
+          for (const other of historyList.querySelectorAll(".history-item")) {
+            other.classList.toggle("is-loaded", other === button);
+          }
           updateStatus(
             revision.id === current ? "This is the current revision." : `Loaded revision ${revision.id}. Save to make it current.`,
           );

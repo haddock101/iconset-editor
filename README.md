@@ -29,8 +29,8 @@ can add, change and delete icons from the browser and every change is kept as a 
   takes its editing rights away. Forgotten passwords get a reset link by email.
 - **Save** stores a new revision. If someone else saved the icon after you opened it, you're asked
   whether to replace their version (it stays in the history) or keep editing.
-- **History** lists an icon's revisions with date and author; pick one to load it, Save to make it
-  current. **Delete** keeps the history: create a **New icon** with the same name to bring any
+- **History** lists an icon's revisions with a thumbnail, date and author; pick one to load it,
+  Save to make it current. **Delete** keeps the history: create a **New icon** with the same name to bring any
   revision back.
 - The **database is the source of truth**. Icons in `src/icons` it doesn't have yet are still shown
   (and imported on their first save); the **Import them** banner copies all of them in at once.
@@ -47,6 +47,20 @@ npm run dev:api                # the app, using that API instead of src/icons fi
 
 On the server: create a MySQL database and user, put `api/.env` in the site's `api/` folder by hand
 (deploys never upload or delete it), and allow `.htaccess` overrides (`AllowOverride All`).
+
+### Backups
+
+Every night at 03:17 a cron job on the host runs [`api/backup.php`](api/backup.php), which writes a
+complete, gzipped `mysqldump` (icons, every revision, accounts) to `~/iconset-backups/`, outside
+the web root. It keeps 30 days plus the 1st of every month; a failed run leaves the last good
+backup in place and is logged in `~/iconset-backups/backup.log`. The cron line:
+
+```
+17 3 * * * /usr/local/bin/php /var/www/shse.se/iconset/api/backup.php /var/www/shse.se/iconset-backups >> /var/www/shse.se/iconset-backups/backup.log 2>&1
+```
+
+`npm run backup:pull` copies them to `backups/` here (not in git), so there's a copy off the host.
+To restore one: `gunzip < iconset-YYYY-MM-DD.sql.gz | mysql -h HOST -u USER -p DBNAME`.
 
 ## Icons
 

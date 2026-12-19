@@ -13,7 +13,8 @@
     "deploy": "npm run build && npm run push",
     "api": "php -S 127.0.0.1:8787 -t api api/index.php",
     "dev:api": "VITE_API_URL=http://127.0.0.1:8787 vite",
-    "pull-icons": "node scripts/pull-icons.mjs"
+    "pull-icons": "node scripts/pull-icons.mjs",
+    "backup:pull": "rsync -av shse.se@ssh.simply.com:iconset-backups/ backups/"
   },
   "devDependencies": {
     "vite": "^8.4.4"
