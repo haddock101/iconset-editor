@@ -54,6 +54,47 @@ function renderIcons(list) {
     return [card];
   });
   grid.replaceChildren(...cards);
+  applySearch();
+}
+
+const search = document.getElementById("icon-search");
+
+/**
+ * Show only the cards whose name contains every word typed ("arrow up" finds arrow-up-right).
+ * Hyphens count as spaces, so "arrow-up" works too.
+ */
+function applySearch() {
+  const words = search.value.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  let shown = 0;
+  for (const card of grid.children) {
+    const match = words.every((word) => card.dataset.name.includes(word));
+    card.hidden = !match;
+    if (match) shown++;
+  }
+  const total = grid.children.length;
+  document.querySelector(".search-count").textContent = words.length ? `${shown} of ${total}` : `${total} icons`;
+  const empty = document.querySelector(".search-empty");
+  empty.hidden = !words.length || shown > 0;
+  empty.textContent = `No icon names contain “${search.value.trim()}”.`;
+}
+
+function bindSearch() {
+  search.addEventListener("input", applySearch);
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && search.value) {
+      event.preventDefault();
+      search.value = "";
+      applySearch();
+    }
+  });
+  // "/" jumps to the search box from anywhere on the page, except while typing or editing.
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.target.closest("input, textarea, select, [contenteditable]") || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    search.focus();
+    search.select();
+  });
 }
 
 /** Grid, import banner and New icon button follow the store and who is signed in. */
@@ -152,6 +193,7 @@ store.onChange(refresh);
 session.onChange(refresh);
 refresh();
 bindGrid();
+bindSearch();
 renderSwatches(document.querySelector(".swatches"));
 bindSlider("stroke-width", "--icon-stroke");
 bindSlider("icon-size", "--icon-size");

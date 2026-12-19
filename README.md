@@ -68,6 +68,9 @@ Each icon is a standalone file in [`src/icons/`](src/icons), 24×24 viewBox, `st
 round caps and joins. To add an icon, drop an `.svg` file in that folder: its file name becomes
 its name in the app, and the file's contents are exactly what "click to copy" puts on the clipboard.
 
+**Search** above the grid filters by name: every word typed must appear (`chevron up` finds
+`chevron-up`; hyphens count as spaces). Press `/` anywhere to jump to it, Esc to clear.
+
 ## Editing icons
 
 Hover an icon and choose **Edit** to open the editor: the SVG markup next to a live preview on a
