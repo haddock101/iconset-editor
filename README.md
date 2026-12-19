@@ -13,11 +13,31 @@ npm install
 npm run dev      # dev server with hot reload
 npm run build    # static site in dist/
 npm run preview  # serve the built site
+npm test         # all tests (see Testing)
 ```
 
 Live at https://iconset.shse.se/. `npm run deploy` builds and uploads `dist/` to the host with
 rsync (`npm run push` uploads only); files listed in `.rsync-exclude` are left alone on the server.
 The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
+
+## Testing
+
+`npm test` runs everything with Node's built-in test runner, no extra packages (about 20 s):
+
+- [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete) and
+  rounding, on every icon. Only needs Node; `npm run test:unit` runs just these.
+- [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
+  zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
+  (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
+  and the phone layout.
+- [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
+  history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
+
+The browser and site tests run from a temporary copy of the project, so they never change
+`src/icons`. The site tests create the MySQL database `iconset_test` and drop it afterwards; they
+connect as `root` without a password on 127.0.0.1 unless `TEST_DB_USER`, `TEST_DB_PASS`,
+`TEST_DB_HOST` or `TEST_DB_NAME` say otherwise. Tests that need Chrome (or `CHROME_PATH`), PHP or
+MySQL are skipped, with the reason, when those aren't there.
 
 ## Icon database and editor accounts
 
