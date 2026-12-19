@@ -6,7 +6,9 @@ import {
   PLAIN_NUMBER,
   SEGMENT_LABELS,
   SEGMENT_NAMES,
+  SEGMENT_TYPES,
   applyEdits,
+  convertSegment,
   formatNumber,
   numberAt,
   parsePathData,
@@ -26,6 +28,7 @@ export function createNodeProps({ code, render, overlay, panel }) {
   const title = panel.querySelector(".node-props-title");
   const fieldsEl = panel.querySelector(".node-props-fields");
   const hint = panel.querySelector(".node-props-hint");
+  const typesEl = panel.querySelector(".node-props-types");
   let current = null; // the selection, with its fields and handles
   let fieldsKey = "";
 
@@ -60,11 +63,13 @@ export function createNodeProps({ code, render, overlay, panel }) {
       title.textContent = "Properties";
       hint.textContent = "Put the text cursor in an element, or in a command of a path’s d, to edit it here. Or click a shape in the preview.";
       fieldsEl.replaceChildren();
+      typesEl.replaceChildren();
       fieldsKey = "";
       return;
     }
     title.textContent = current.title;
     hint.textContent = current.hint ?? "";
+    renderTypes();
     const key = `${current.index}|${current.part}|${current.fields.map((f) => f.label).join()}`;
     if (key !== fieldsKey) {
       fieldsKey = key;
@@ -79,6 +84,55 @@ export function createNodeProps({ code, render, overlay, panel }) {
       input.classList.remove("is-invalid");
     });
   }
+
+  /** For a path command: buttons to change its type, and a relative/absolute switch. */
+  function renderTypes() {
+    const s = current.segment;
+    if (!s || s.upper === "M") {
+      // A move can't become a drawing command, but can switch between absolute and relative.
+      typesEl.replaceChildren(...(s ? [relativeSwitch(s)] : []));
+      return;
+    }
+    typesEl.replaceChildren(
+      ...SEGMENT_TYPES.map((type) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "type-button";
+        button.dataset.type = type;
+        button.textContent = type;
+        button.title = SEGMENT_NAMES[type];
+        button.setAttribute("aria-pressed", String(type === s.upper));
+        return button;
+      }),
+      ...(s.upper === "Z" ? [] : [relativeSwitch(s)]),
+    );
+  }
+
+  function relativeSwitch(s) {
+    const label = document.createElement("label");
+    label.className = "type-relative";
+    label.title = "Write this command's coordinates relative to where it starts (lowercase letter)";
+    const input = Object.assign(document.createElement("input"), { type: "checkbox", checked: s.relative });
+    input.dataset.relative = "";
+    label.append(input, " Relative");
+    return label;
+  }
+
+  function convert(type, relative) {
+    const result = current?.convert?.(type, relative);
+    if (result) commit(result.edits, result.start);
+  }
+
+  typesEl.addEventListener("click", (event) => {
+    const type = event.target.closest("[data-type]")?.dataset.type;
+    const s = current?.segment;
+    if (!type || !s || type === s.upper) return;
+    convert(type, s.upper === "Z" ? false : s.relative);
+  });
+  typesEl.addEventListener("change", (event) => {
+    const s = current?.segment;
+    if (s && event.target.matches("[data-relative]")) convert(s.upper, event.target.checked);
+  });
 
   function fieldElement(field, i) {
     const label = document.createElement("label");
@@ -257,7 +311,11 @@ function select(text, caret) {
     const segments = parsePathData(d.value, d.start);
     if (inside(d) && segments.length) {
       const k = Math.max(0, segments.findLastIndex((s) => s.start <= caret));
-      return { ...sel, ...segmentSelection(el, segments, k) };
+      return {
+        ...sel,
+        ...segmentSelection(el, segments, k),
+        convert: (type, relative) => convertSegment(segments, k, type, relative, text, d.value),
+      };
     }
     // Cursor elsewhere in the path: every command's end point can be dragged.
     segments.forEach((s, k) => s.endParams && sel.handles.push(nodeHandle(segments, k)));

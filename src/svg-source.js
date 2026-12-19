@@ -154,6 +154,7 @@ function pathGeometry(segments) {
         s.endParams = [0, 1];
         if (upper === "T") {
           quad = lastQuad ? reflect(lastQuad, cur) : cur;
+          s.quad = quad;
           s.draw = `M${fmt(cur)}Q${fmt(quad)} ${fmt(s.to)}`;
         } else {
           s.draw = `M${fmt(cur)}L${fmt(s.to)}`;
@@ -173,6 +174,7 @@ function pathGeometry(segments) {
         const c1 = point(v[0], v[1]);
         cubic = point(v[2], v[3]);
         s.to = point(v[4], v[5]);
+        s.cubic = [c1, cubic];
         s.endParams = [4, 5];
         s.controls = [
           { at: c1, params: [0, 1], tie: cur },
@@ -184,6 +186,7 @@ function pathGeometry(segments) {
       case "S": {
         const c1 = lastCubic ? reflect(lastCubic, cur) : cur;
         cubic = point(v[0], v[1]);
+        s.cubic = [c1, cubic];
         s.to = point(v[2], v[3]);
         s.endParams = [2, 3];
         s.controls = [{ at: cubic, params: [0, 1], tie: s.to }];
@@ -192,6 +195,7 @@ function pathGeometry(segments) {
       }
       case "Q":
         quad = point(v[0], v[1]);
+        s.quad = quad;
         s.to = point(v[2], v[3]);
         s.endParams = [2, 3];
         s.controls = [{ at: quad, params: [0, 1], tie: cur, tie2: s.to }];
@@ -200,6 +204,7 @@ function pathGeometry(segments) {
       case "A":
         s.to = point(v[5], v[6]);
         s.endParams = [5, 6];
+        s.arc = { rx: v[0], ry: v[1], rotation: v[2], large: v[3], sweep: v[4] };
         s.draw = `M${fmt(cur)}A${v[0]} ${v[1]} ${v[2]} ${v[3]} ${v[4]} ${fmt(s.to)}`;
         break;
       case "Z":
@@ -212,6 +217,196 @@ function pathGeometry(segments) {
     lastQuad = quad;
     cur = s.to;
   }
+}
+
+// ---------- Changing a command's type ----------
+
+/** The drawing commands a segment can be turned into. */
+export const SEGMENT_TYPES = ["L", "H", "V", "C", "S", "Q", "T", "A"];
+
+/**
+ * Rewrite segment k of a path as another command type (and/or relative ↔ absolute), keeping its
+ * start and end and as much of its shape as the new type allows. Returns the edits to apply to
+ * the text, and where the segment now starts. `text` is the whole markup, `d` the path data.
+ *
+ *   to C: a quadratic converts exactly; an arc becomes one exact cubic per 90°; a line gets
+ *         handles at its thirds. To Q: a cubic's closest single control point, else the middle.
+ *   to A: keeps an arc's radii and flags; anything else becomes a half circle, bulging the way
+ *         the old curve did. To H / V: the end point loses its other coordinate.
+ */
+export function convertSegment(segments, k, type, relative, text, d) {
+  const s = segments[k];
+  const sep = d.includes(",") ? "," : " ";
+  const { from, to } = s;
+  const third = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const cubic = s.cubic ?? (s.quad ? elevate(from, s.quad, to) : s.arc ? null : [third(from, to, 1 / 3), third(from, to, 2 / 3)]);
+
+  let pieces; // [letter, absolute points / values…, end point] for each command written
+  let end = to;
+  switch (type) {
+    case "M": // only switched between absolute and relative
+    case "L":
+    case "T":
+      pieces = [[type, to]];
+      break;
+    case "H":
+      end = [to[0], from[1]];
+      pieces = [["H", end]];
+      break;
+    case "V":
+      end = [from[0], to[1]];
+      pieces = [["V", end]];
+      break;
+    case "C":
+      pieces = cubic ? [["C", ...cubic, to]] : arcToCubics(from, s.arc, to).map((c) => ["C", ...c]);
+      break;
+    case "S":
+      pieces = [["S", (cubic ?? arcToCubics(from, s.arc, to)[0])[1], to]];
+      break;
+    case "Q": {
+      const c = s.quad ?? (cubic ? cubicToQuad(from, cubic, to) : third(from, to, 0.5));
+      pieces = [["Q", c, to]];
+      break;
+    }
+    case "A": {
+      if (s.arc) {
+        const { rx, ry, rotation, large, sweep } = s.arc;
+        pieces = [["A", [rx, ry, rotation, large, sweep], to]];
+      } else {
+        const bulge = cubic ? cubic[0] : null;
+        const cross = bulge ? (to[0] - from[0]) * (bulge[1] - from[1]) - (to[1] - from[1]) * (bulge[0] - from[0]) : -1;
+        const r = Math.hypot(to[0] - from[0], to[1] - from[1]) / 2;
+        pieces = [["A", [r, r, 0, 0, cross < 0 ? 1 : 0], to]];
+      }
+      break;
+    }
+    default:
+      return null;
+  }
+
+  const edits = [{ start: s.start, end: s.end, value: writePieces(pieces, from, relative, sep) }];
+
+  // The command after it is rewritten (with the same absolute geometry) when it relied on this
+  // one's letter ("M1 2 3 4"), when it's relative and this one's end point moved (H / V), or when
+  // it's a smooth S / T whose first handle mirrors this command's last one.
+  const next = segments[k + 1];
+  if (next) {
+    const implicit = !/[a-zA-Z]/.test(text[next.start]);
+    const moved = end[0] !== to[0] || end[1] !== to[1];
+    const smooth = (next.upper === "S" || next.upper === "T") && type !== s.upper;
+    if (implicit || (moved && next.relative && next.upper !== "Z") || smooth) {
+      edits.push({ start: next.start, end: next.end, value: writePieces([absolutePiece(next)], end, next.relative, sep) });
+    }
+  }
+  return { edits, start: s.start };
+}
+
+/** A segment as [letter, absolute points / arc values…, end], with S / T made explicit (C / Q). */
+function absolutePiece(s) {
+  switch (s.upper) {
+    case "C":
+    case "S":
+      return ["C", ...s.cubic, s.to];
+    case "Q":
+    case "T":
+      return ["Q", s.quad, s.to];
+    case "A": {
+      const { rx, ry, rotation, large, sweep } = s.arc;
+      return ["A", [rx, ry, rotation, large, sweep], s.to];
+    }
+    case "Z":
+      return ["Z"];
+    default:
+      return [s.upper, s.to]; // M L H V
+  }
+}
+
+/** Write commands; relative coordinates count from where each one starts. */
+function writePieces(pieces, from, relative, sep) {
+  let cur = from;
+  return pieces
+    .map(([letter, ...items]) => {
+      if (letter === "Z") return relative ? "z" : "Z";
+      const origin = relative ? cur : [0, 0];
+      const values = [];
+      items.forEach((item, i) => {
+        const last = i === items.length - 1;
+        if (letter === "A" && !last) values.push(...item); // radii, rotation, flags
+        else if (letter === "H") values.push(item[0] - origin[0]);
+        else if (letter === "V") values.push(item[1] - origin[1]);
+        else values.push(item[0] - origin[0], item[1] - origin[1]);
+      });
+      cur = items.at(-1);
+      return (relative ? letter.toLowerCase() : letter) + values.map(formatNumber).join(sep);
+    })
+    .join(sep === "," ? "" : " ");
+}
+
+/** A quadratic as the cubic that draws exactly the same curve. */
+function elevate(from, q, to) {
+  return [
+    [from[0] + (2 / 3) * (q[0] - from[0]), from[1] + (2 / 3) * (q[1] - from[1])],
+    [to[0] + (2 / 3) * (q[0] - to[0]), to[1] + (2 / 3) * (q[1] - to[1])],
+  ];
+}
+
+/** The single quadratic control point closest to a cubic. */
+function cubicToQuad(from, [c1, c2], to) {
+  return [(3 * (c1[0] + c2[0]) - from[0] - to[0]) / 4, (3 * (c1[1] + c2[1]) - from[1] - to[1]) / 4];
+}
+
+/**
+ * An elliptical arc as cubic curves, one per (at most) 90°: [[c1, c2, end], …].
+ * Endpoint-to-center conversion from the SVG spec (implementation notes F.6.5).
+ */
+function arcToCubics(from, { rx, ry, rotation, large, sweep }, to) {
+  rx = Math.abs(rx);
+  ry = Math.abs(ry);
+  if (!rx || !ry || (from[0] === to[0] && from[1] === to[1])) {
+    return [[from, to, to]]; // drawn as a straight line
+  }
+  const phi = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
+  const dx = (from[0] - to[0]) / 2;
+  const dy = (from[1] - to[1]) / 2;
+  const x1 = cos * dx + sin * dy;
+  const y1 = -sin * dx + cos * dy;
+  const lambda = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+  if (lambda > 1) {
+    rx *= Math.sqrt(lambda);
+    ry *= Math.sqrt(lambda);
+  }
+  const num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+  const den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+  const coef = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den));
+  const cxp = (coef * rx * y1) / ry;
+  const cyp = (-coef * ry * x1) / rx;
+  const cx = cos * cxp - sin * cyp + (from[0] + to[0]) / 2;
+  const cy = sin * cxp + cos * cyp + (from[1] + to[1]) / 2;
+  const angle = (u, v) => Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
+  const theta = angle([1, 0], [(x1 - cxp) / rx, (y1 - cyp) / ry]);
+  let dtheta = angle([(x1 - cxp) / rx, (y1 - cyp) / ry], [(-x1 - cxp) / rx, (-y1 - cyp) / ry]);
+  if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
+  if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+
+  const n = Math.max(1, Math.ceil(Math.abs(dtheta) / (Math.PI / 2) - 1e-9));
+  const step = dtheta / n;
+  const t = (4 / 3) * Math.tan(step / 4);
+  const at = (a) => [cx + rx * Math.cos(a) * cos - ry * Math.sin(a) * sin, cy + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos];
+  const tangent = (a) => [-rx * Math.sin(a) * cos - ry * Math.cos(a) * sin, -rx * Math.sin(a) * sin + ry * Math.cos(a) * cos];
+  const pieces = [];
+  for (let i = 0; i < n; i++) {
+    const a1 = theta + i * step;
+    const a2 = a1 + step;
+    const [p1, p2, e1, e2] = [at(a1), at(a2), tangent(a1), tangent(a2)];
+    const end = i === n - 1 ? to : p2;
+    pieces.push([
+      [p1[0] + t * e1[0], p1[1] + t * e1[1]],
+      [p2[0] - t * e2[0], p2[1] - t * e2[1]],
+      end,
+    ]);
+  }
+  return pieces;
 }
 
 // ---------- Polyline / polygon points ----------

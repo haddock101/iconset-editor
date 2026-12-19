@@ -34,7 +34,12 @@ preview; in a path's `d`, the command under the cursor shows instead (a curve's 
 arc's radii and flags…), and in a polyline's `points`, the point. The selection is highlighted in
 the preview with handles to drag (end points, curve control points, a circle's radius, a rect's
 corner), snapping to 0.5 (⌥ for 0.01). Dragging a path point carries its curve handles along, and
-a relative command after it is offset so the rest of the path stays put. Fields step with ↑/↓
+a relative command after it is offset so the rest of the path stays put. For a path command, the
+buttons L H V C S Q T A change its type and **Relative** switches it between absolute and relative
+coordinates, keeping its start and end: a quadratic or an arc becomes an exact cubic (one per 90°
+of arc), a line becomes a straight curve with handles at its thirds, anything becomes a half-circle
+arc. H and V keep one coordinate of the end point. A smooth S/T after it is rewritten as C/Q so its
+shape doesn't change. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
 
