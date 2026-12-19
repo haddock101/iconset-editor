@@ -52,6 +52,24 @@ export function parseSvgMarkup(text) {
 }
 
 /**
+ * Parse markup into a detached <svg> with anything executable removed: scripts, foreign HTML,
+ * event handlers and javascript: links. Used for everything that ends up in the page, because
+ * icons can come from the shared database as well as from the editor.
+ */
+export function parseSafeSvg(text) {
+  const parsed = parseSvgMarkup(text);
+  if (parsed.error) return parsed;
+  const { svg } = parsed;
+  for (const el of svg.querySelectorAll("script, foreignObject, iframe, object, embed")) el.remove();
+  for (const el of [svg, ...svg.querySelectorAll("*")]) {
+    for (const { name, value } of [...el.attributes]) {
+      if (/^on/i.test(name) || /^\s*(javascript|data:text\/html)/i.test(value)) el.removeAttribute(name);
+    }
+  }
+  return { svg };
+}
+
+/**
  * Normalize an SVG, e.g. one exported from Illustrator/Affinity/Inkscape, to the set's conventions:
  * the standard root attributes (stroke="currentColor", stroke-width 1, round caps/joins), no inline
  * styles or hard-coded paint on the shapes, no editor metadata, consistent formatting.

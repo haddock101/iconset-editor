@@ -2,6 +2,10 @@ import "./style.css";
 import { ICONS } from "./icons.js";
 import { createEditor } from "./editor.js";
 import { copyText, downloadBlob, flashLabel } from "./files.js";
+import { parseSafeSvg } from "./clean-svg.js";
+import { createStore } from "./store.js";
+import { session } from "./api.js";
+import { bindAccount } from "./account.js";
 
 /** Swatches for the stroke color picker. */
 const PALETTE = [
@@ -19,26 +23,63 @@ const PALETTE = [
 
 const root = document.documentElement;
 const grid = document.getElementById("iconset");
-const editor = createEditor(document.getElementById("editor"), { exists: (name) => icons.has(name) });
+const store = createStore(ICONS);
+const editor = createEditor(document.getElementById("editor"), { store });
 
-/** Current icons by name; replaced when icon files change in dev (see HMR below). */
+/** Icons on screen by name. */
 let icons = new Map();
 
+/**
+ * Cards are built as elements: icons can come from the shared database, so each SVG goes
+ * through parseSafeSvg rather than into innerHTML. Names are safe (letters, digits, hyphens).
+ */
 function renderIcons(list) {
   icons = new Map(list.map((icon) => [icon.name, icon]));
-  grid.innerHTML = list
-    .map(
-      ({ name, svg }) => `
-      <div class="icon-card" data-name="${name}">
-        <span class="icon-name">${name}</span>
-        ${svg.replace("<svg ", '<svg class="icon" aria-hidden="true" ')}
-        <div class="card-actions">
-          <button type="button" data-action="copy" aria-label="Copy ${name} SVG">Copy SVG</button>
-          <button type="button" data-action="edit" aria-label="Edit ${name}">Edit</button>
-        </div>
-      </div>`,
-    )
-    .join("");
+  const cards = list.flatMap(({ name, svg }) => {
+    const { svg: icon } = parseSafeSvg(svg);
+    if (!icon) return [];
+    const card = document.createElement("div");
+    card.className = "icon-card";
+    card.dataset.name = name;
+    card.innerHTML = `
+      <span class="icon-name">${name}</span>
+      <div class="card-actions">
+        <button type="button" data-action="copy" aria-label="Copy ${name} SVG">Copy SVG</button>
+        <button type="button" data-action="edit" aria-label="Edit ${name}">Edit</button>
+      </div>`;
+    const element = document.importNode(icon, true);
+    element.classList.add("icon");
+    element.setAttribute("aria-hidden", "true");
+    card.querySelector(".card-actions").before(element);
+    return [card];
+  });
+  grid.replaceChildren(...cards);
+}
+
+/** Grid, import banner and New icon button follow the store and who is signed in. */
+function refresh() {
+  renderIcons(store.list());
+  const can = store.can();
+  document.getElementById("new-icon").hidden = !can.edit;
+  const missing = can.edit ? store.missing().length : 0;
+  document.querySelector(".import-banner").hidden = missing === 0;
+  document.querySelector(".import-text").textContent =
+    `${missing} built-in icon${missing === 1 ? " is" : "s are"} not in the icon database yet. ` +
+    "Import them to give them a history (and to make them editable by others).";
+  editor.applyPermissions();
+}
+
+function bindImport(button) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      await store.importMissing();
+    } catch (err) {
+      flashLabel(button, `Import failed: ${err.message}`, 4000);
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 /** Clicking a card copies it, as before; the hover bar offers Copy and Edit explicitly. */
@@ -107,16 +148,26 @@ function bindDarkMode(checkbox) {
   checkbox.addEventListener("change", () => root.classList.toggle("dark", checkbox.checked));
 }
 
-renderIcons(ICONS);
+store.onChange(refresh);
+session.onChange(refresh);
+refresh();
 bindGrid();
 renderSwatches(document.querySelector(".swatches"));
 bindSlider("stroke-width", "--icon-stroke");
 bindSlider("icon-size", "--icon-size");
 bindDarkMode(document.getElementById("dark-mode"));
 bindDownloadAll(document.getElementById("download-all"));
+bindImport(document.getElementById("import-missing"));
+document.getElementById("new-icon").addEventListener("click", () => editor.create());
+
+if (store.mode === "api") {
+  bindAccount({ bar: document.querySelector(".account"), dialog: document.getElementById("account") });
+  session.restore();
+  store.load();
+}
 
 // Dev: when icon files change (saved from the editor, or edited on disk), re-render the grid
 // in place instead of reloading the page, so the editor and control settings stay put.
 if (import.meta.hot) {
-  import.meta.hot.accept("./icons.js", (module) => module && renderIcons(module.ICONS));
+  import.meta.hot.accept("./icons.js", (module) => module && store.setBundled(module.ICONS));
 }

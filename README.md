@@ -17,6 +17,36 @@ npm run preview  # serve the built site
 
 Live at https://iconset.shse.se/. `npm run deploy` builds and uploads `dist/` to the host with
 rsync (`npm run push` uploads only); files listed in `.rsync-exclude` are left alone on the server.
+The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
+
+## Icon database and editor accounts
+
+On the site, the icons live in a MySQL database behind a small PHP API ([`api/`](api)), so editors
+can add, change and delete icons from the browser and every change is kept as a revision:
+
+- **Anyone** can browse, copy and download. **Editors** sign in (top right) to save. Only emails
+  listed in `EDITOR_EMAILS` (in the server's `api/.env`) can create an account; removing an email
+  takes its editing rights away. Forgotten passwords get a reset link by email.
+- **Save** stores a new revision. If someone else saved the icon after you opened it, you're asked
+  whether to replace their version (it stays in the history) or keep editing.
+- **History** lists an icon's revisions with date and author; pick one to load it, Save to make it
+  current. **Delete** keeps the history: create a **New icon** with the same name to bring any
+  revision back.
+- The **database is the source of truth**. Icons in `src/icons` it doesn't have yet are still shown
+  (and imported on their first save); the **Import them** banner copies all of them in at once.
+  `npm run pull-icons` writes the database's icons into `src/icons` (and removes deleted ones), so
+  git and the built-in fallback follow the site. Set `ICONSET_API` to pull from another API.
+
+Running it locally (PHP 8.1+ and MySQL):
+
+```sh
+cp api/.env.example api/.env   # database settings and EDITOR_EMAILS
+npm run api                    # API on http://127.0.0.1:8787 (creates the tables on first request)
+npm run dev:api                # the app, using that API instead of src/icons files
+```
+
+On the server: create a MySQL database and user, put `api/.env` in the site's `api/` folder by hand
+(deploys never upload or delete it), and allow `.htaccess` overrides (`AllowOverride All`).
 
 ## Icons
 
@@ -46,8 +76,9 @@ stays where it is. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
 
-Under `npm run dev`, **Save** (or ⌘S / Ctrl+S) writes the change back to `src/icons/<name>.svg`
-via a small dev-server plugin ([`vite-plugins/save-icons.js`](vite-plugins/save-icons.js)), and the
+On the site, **Save** (⌘S / Ctrl+S), **Duplicate**, **New icon**, **Delete** and **History** go to
+the icon database (see above). Under plain `npm run dev`, **Save** writes the change back to
+`src/icons/<name>.svg` via a small dev-server plugin ([`vite-plugins/save-icons.js`](vite-plugins/save-icons.js)), and the
 grid updates in place. **Duplicate** saves what's in the editor as a new icon (suggested name
 `<name>-copy`; any unsaved edits go into the copy, the original stays unchanged) and switches to
 it. **Clean up** normalizes SVG pasted from a drawing app to the set's conventions: the
@@ -56,5 +87,5 @@ styles, hard-coded colors or stroke settings on the shapes, no editor metadata. 
 transforms are left alone. A whole SVG **pasted** into the editor whose viewBox isn't
 `0 0 24 24` is scaled (uniformly, centered) to fill the 24×24 grid. The scale is written into the
 coordinates, not added as a transform, so stroke widths scale with it and stay consistent; one with
-no viewBox or size is fitted to its drawing, inside the keyline. ⌘Z undoes the resize. Review and commit the changes with git as usual. The built static site has no Save or
-Duplicate; Copy and Download still work there.
+no viewBox or size is fitted to its drawing, inside the keyline. ⌘Z undoes the resize. Under `npm run dev`, review and commit the changes with git as usual.
+Copy and Download work for everyone.

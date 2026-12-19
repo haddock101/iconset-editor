@@ -1,0 +1,15 @@
+# Requires AllowOverride All in the Apache config.
+RewriteEngine On
+
+# Some PHP setups drop the Authorization header unless it is passed on explicitly
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Never serve .env, sql or helper files directly
+<FilesMatch "^(\.env|.*\.sql|db\.php)$">
+    Require all denied
+</FilesMatch>
+
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [QSA,L]

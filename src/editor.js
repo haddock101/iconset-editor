@@ -1,20 +1,21 @@
-import { cleanSvg, parseSvgMarkup } from "./clean-svg.js";
+import { cleanSvg, parseSafeSvg } from "./clean-svg.js";
 import { fitToGrid } from "./fit-svg.js";
 import { copyText, downloadBlob, flashLabel } from "./files.js";
 import { createNodeProps } from "./node-props.js";
+import { NAME } from "./store.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
-const ICON_ENDPOINT = "/__iconset/icons/";
-const NAME = /^[a-z0-9][a-z0-9-]*$/; // same rule as the dev plugin: names are file names
+const NEW_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="8"/>
+</svg>`;
 
 /**
  * Overlay editor: SVG markup on one side, live preview on a 24×24 grid on the other.
- * Save and Duplicate write to src/icons through the dev-server plugin (vite-plugins/save-icons.js),
- * so they only exist under `npm run dev`.
- *
- * `exists(name)` tells whether an icon name is already taken.
+ * Save, Duplicate, Delete and History go through the store (store.js): the icon database
+ * for signed-in editors, or src/icons files under `npm run dev`.
  */
-export function createEditor(dialog, { exists }) {
+export function createEditor(dialog, { store }) {
+  const exists = (name) => store.has(name);
   const $ = (selector) => dialog.querySelector(selector);
   const nameEl = $(".editor-name");
   const code = $(".editor-code");
@@ -30,20 +31,23 @@ export function createEditor(dialog, { exists }) {
   const status = $(".editor-status");
   const saveButton = $('[data-action="save"]');
   const duplicateButton = $('[data-action="duplicate"]');
-
-  const canSave = import.meta.env.DEV;
-  saveButton.hidden = !canSave;
-  duplicateButton.hidden = !canSave;
+  const deleteButton = $('[data-action="remove"]');
+  const historyButton = $('[data-action="history"]');
+  const history = $(".history");
+  const historyList = $(".history-list");
+  const nodePanel = $(".node-props");
   $(".editor-grid").innerHTML = gridSvg();
 
   let name = "";
-  let saved = ""; // markup as it is on disk
+  let saved = ""; // markup as last saved
+  let isNew = false; // not saved anywhere yet
+  let can = store.can();
 
   const isDirty = () => code.value !== saved;
   const isValid = () => !error.textContent;
 
   function render() {
-    const result = parseSvg(code.value);
+    const result = parseSafeSvg(code.value);
     error.textContent = result.error ?? "";
     if (result.svg) {
       const svg = document.importNode(result.svg, true);
@@ -65,32 +69,125 @@ export function createEditor(dialog, { exists }) {
   }
 
   function updateStatus(message) {
-    status.textContent =
-      message ?? (isDirty() ? "Unsaved changes" : canSave ? "" : "Saving is available under npm run dev");
+    status.textContent = message ?? (isNew ? "New icon, not saved yet" : isDirty() ? "Unsaved changes" : can.reason ?? "");
     for (const button of dialog.querySelectorAll('[data-action="copy"], [data-action="download"]')) {
       button.disabled = !isValid();
     }
-    saveButton.disabled = !isValid() || !isDirty();
+    saveButton.disabled = !isValid() || !(isDirty() || isNew);
     duplicateButton.disabled = !isValid();
     $('[data-action="cleanUp"]').disabled = !isValid();
     $('[data-action="revert"]').disabled = !isDirty();
   }
 
-  async function save() {
-    if (!canSave || saveButton.disabled) return;
+  /** Show or hide what this visitor may use; called on open and when they sign in or out. */
+  function applyPermissions() {
+    const before = JSON.stringify(can);
+    can = store.can();
+    saveButton.hidden = !can.edit;
+    duplicateButton.hidden = !can.edit;
+    deleteButton.hidden = !can.delete || isNew;
+    historyButton.hidden = !can.history || (isNew && !store.wasDeleted(name));
+    if (historyButton.hidden) showHistory(false);
+    if (dialog.open && JSON.stringify(can) !== before) updateStatus();
+  }
+
+  function savedMessage(icon) {
+    return store.mode === "files" ? `Saved to src/icons/${name}.svg` : `Saved as revision ${icon.revision}`;
+  }
+
+  async function save(base) {
+    if (!can.edit || saveButton.disabled) return;
     saveButton.disabled = true;
+    const svg = code.value;
     try {
-      await writeIcon("PUT", name, code.value);
-      saved = code.value;
-      updateStatus(`Saved to src/icons/${name}.svg`);
+      const icon = isNew ? await store.create(name, svg) : await store.save(name, svg, base);
+      saved = svg;
+      isNew = false;
+      applyPermissions();
+      updateStatus(savedMessage(icon));
+      if (!history.hidden) loadHistory();
     } catch (err) {
+      if (err.status === 409 && err.data?.current) return resolveConflict(err.data.current);
       updateStatus(`Save failed: ${err.message}`);
     }
   }
 
+  /** Someone saved this icon after it was opened here. */
+  function resolveConflict(current) {
+    const when = formatDate(current.updated_at);
+    const replace = confirm(
+      `“${name}” was saved by someone else after you opened it (revision ${current.revision}, ${when}).\n\n` +
+        "OK replaces it with your version (theirs stays in History). Cancel keeps your edits here without saving.",
+    );
+    saveButton.disabled = false;
+    if (replace) return save(current.revision);
+    updateStatus(`Not saved: “${name}” changed meanwhile. Open History to compare, or Save again to replace it.`);
+  }
+
+  async function remove() {
+    if (!confirm(`Delete “${name}”?\n\nIts history is kept: a new icon with the same name can bring back any revision.`)) return;
+    try {
+      await store.remove(name);
+      dialog.close();
+    } catch (err) {
+      updateStatus(`Delete failed: ${err.message}`);
+    }
+  }
+
+  function showHistory(show) {
+    history.hidden = !show;
+    nodePanel.hidden = show;
+    historyButton.setAttribute("aria-pressed", String(show));
+    if (show) loadHistory();
+  }
+
+  async function loadHistory() {
+    historyList.replaceChildren(Object.assign(document.createElement("li"), { textContent: "Loading…" }));
+    let revisions;
+    try {
+      revisions = await store.revisions(name);
+    } catch (err) {
+      historyList.firstChild.textContent = `Couldn't load the history: ${err.message}`;
+      return;
+    }
+    const current = store.get(name)?.revision;
+    historyList.replaceChildren(
+      ...(revisions.length ? revisions : [null]).map((revision) => {
+        const item = document.createElement("li");
+        if (!revision) {
+          item.textContent = "No saved revisions yet.";
+          return item;
+        }
+        const button = Object.assign(document.createElement("button"), { type: "button", className: "history-item" });
+        button.disabled = revision.deleted;
+        button.dataset.revision = revision.id;
+        const label = revision.deleted ? "Deleted" : revision.id === current ? "Current" : "";
+        button.innerHTML = `
+          <span class="history-id">#${revision.id}</span>
+          <span class="history-when"></span>
+          <span class="history-tag"></span>
+          <span class="history-who"></span>`;
+        button.querySelector(".history-when").textContent = formatDate(revision.created_at);
+        button.querySelector(".history-tag").textContent = label;
+        button.querySelector(".history-who").textContent = [revision.author ?? "removed account", revision.note]
+          .filter(Boolean)
+          .join(" · ");
+        button.addEventListener("click", () => {
+          code.value = revision.svg;
+          render();
+          updateStatus(
+            revision.id === current ? "This is the current revision." : `Loaded revision ${revision.id}. Save to make it current.`,
+          );
+        });
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+
   /** Save what's in the editor as a new icon, then keep editing the new one. */
   async function duplicate() {
-    if (!canSave || duplicateButton.disabled) return;
+    if (!can.edit || duplicateButton.disabled) return;
     const note = isDirty() ? `\n\nYour unsaved edits go into the copy; “${name}” itself stays unchanged.` : "";
     const input = prompt(`Name for the copy of “${name}”:${note}`, uniqueName(copyName(name)));
     if (input === null) return;
@@ -98,15 +195,18 @@ export function createEditor(dialog, { exists }) {
     const newName = toIconName(input);
     if (!NAME.test(newName)) return updateStatus("Use letters, digits and hyphens for the name.");
     if (exists(newName)) return updateStatus(`An icon named “${newName}” already exists.`);
+    let icon;
     try {
-      await writeIcon("POST", newName, code.value);
+      icon = await store.create(newName, code.value);
     } catch (err) {
       return updateStatus(`Duplicate failed: ${err.message}`);
     }
     name = newName;
     saved = code.value;
     nameEl.textContent = name;
-    updateStatus(`Created src/icons/${name}.svg`);
+    showHistory(false);
+    applyPermissions();
+    updateStatus(store.mode === "files" ? `Created src/icons/${name}.svg` : `Created “${name}” (revision ${icon.revision})`);
   }
 
   /** "bell" → "bell-copy", or "bell-copy-2" etc. if taken. */
@@ -118,14 +218,16 @@ export function createEditor(dialog, { exists }) {
   }
 
   function close() {
-    if (isDirty() && !confirm(`Discard unsaved changes to “${name}”?`)) return;
+    if (isDirty() && !isNew && !confirm(`Discard unsaved changes to “${name}”?`)) return;
     dialog.close();
   }
 
   const actions = {
     close,
-    save,
+    save: () => save(),
     duplicate,
+    remove,
+    history: () => showHistory(history.hidden),
     revert() {
       code.value = saved;
       render();
@@ -179,30 +281,44 @@ export function createEditor(dialog, { exists }) {
     updateStatus(`Resized from viewBox “${fitted.from}” to 24×24. Clean up matches it to the set's style.`);
   });
 
+  function show(iconName, svg, asNew) {
+    name = iconName;
+    saved = svg;
+    isNew = asNew;
+    nameEl.textContent = name;
+    code.value = saved;
+    showHistory(false);
+    applyPermissions();
+    render();
+    dialog.showModal();
+    props.update(); // positions handles now that the dialog is laid out
+    code.focus();
+    code.setSelectionRange(0, 0);
+    code.scrollTop = 0;
+  }
+
   return {
     open(icon) {
-      name = icon.name;
-      saved = icon.svg;
-      nameEl.textContent = name;
-      code.value = saved;
-      render();
-      dialog.showModal();
-      props.update(); // positions handles now that the dialog is laid out
-      code.focus();
-      code.setSelectionRange(0, 0);
-      code.scrollTop = 0;
+      show(icon.name, icon.svg, false);
     },
+
+    /** Ask for a name, then open a starter icon that Save creates. */
+    create() {
+      const input = prompt("Name for the new icon (letters, digits and hyphens):", "");
+      if (input === null) return;
+      const newName = toIconName(input);
+      if (!NAME.test(newName)) return alert("Use letters, digits and hyphens for the name.");
+      if (exists(newName)) return alert(`An icon named “${newName}” already exists.`);
+      show(newName, NEW_ICON, true);
+      if (store.wasDeleted(newName)) updateStatus(`“${newName}” was deleted before: its old revisions are in History.`);
+    },
+
+    applyPermissions,
   };
 }
 
-async function writeIcon(method, name, svg) {
-  const res = await fetch(ICON_ENDPOINT + encodeURIComponent(name), {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ svg }),
-  });
-  const { message } = await res.json();
-  if (!res.ok) throw new Error(message);
+function formatDate(iso) {
+  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
 }
 
 /** "bell" and "bell-copy-3" both become "bell-copy", so copies of copies don't pile up suffixes. */
@@ -220,20 +336,6 @@ function toIconName(text) {
     .replace(/[^a-z0-9-]/g, "")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
-}
-
-/** Parse markup into a detached <svg>, stripped of anything executable. */
-function parseSvg(text) {
-  const parsed = parseSvgMarkup(text);
-  if (parsed.error) return parsed;
-  const { svg } = parsed;
-  for (const el of svg.querySelectorAll("script, foreignObject")) el.remove();
-  for (const el of [svg, ...svg.querySelectorAll("*")]) {
-    for (const { name, value } of [...el.attributes]) {
-      if (/^on/i.test(name) || /^\s*javascript:/i.test(value)) el.removeAttribute(name);
-    }
-  }
-  return { svg };
 }
 
 /** 24×24 unit grid plus Feather's 2px keyline, drawn behind the preview. */

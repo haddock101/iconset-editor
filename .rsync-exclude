@@ -1,3 +1,6 @@
-# files to exclude when pushing to host
+# files to exclude when pushing to host (also protects them from --delete)
 .DS_Store
-.htaccess
+# the host's own .htaccess in the site root; the API's .htaccess files do get pushed
+/.htaccess
+# database settings, created on the server by hand
+/api/.env

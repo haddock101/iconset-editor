@@ -14,8 +14,12 @@
   </head>
   <body>
     <main id="app">
-      <header>
+      <header class="page-header">
         <h1>Iconset based on Feathericons</h1>
+        <div class="account" hidden>
+          <span class="account-email"></span>
+          <button type="button" class="button" id="account-button">Sign in</button>
+        </div>
         <!--
         <p>
           Extension to match current iconset with missing glyphs. New icons created for most
@@ -75,9 +79,17 @@
             <label for="dark-mode">Dark mode</label>
             <input type="checkbox" role="switch" id="dark-mode" class="switch" />
           </div>
-          <button type="button" id="download-all" class="button">Download all icons (.zip)</button>
+          <div class="side-buttons">
+            <button type="button" id="new-icon" class="button" hidden>New icon</button>
+            <button type="button" id="download-all" class="button">Download all icons (.zip)</button>
+          </div>
         </div>
       </section>
+
+      <p class="import-banner" hidden>
+        <span class="import-text"></span>
+        <button type="button" class="button button--primary" id="import-missing">Import them</button>
+      </p>
 
       <section id="iconset" aria-label="Icons"></section>
     </main>
@@ -103,10 +115,17 @@
             <div class="node-props-fields"></div>
             <p class="node-props-hint"></p>
           </section>
+          <section class="history" aria-label="History" hidden>
+            <h3 class="node-props-title">History</h3>
+            <p class="history-hint">Pick a revision to load it into the editor; Save makes it current.</p>
+            <ol class="history-list"></ol>
+          </section>
         </div>
       </div>
       <footer class="editor-footer">
         <span class="editor-status" aria-live="polite"></span>
+        <button type="button" class="button button--danger" data-action="remove">Delete</button>
+        <button type="button" class="button" data-action="history" aria-pressed="false">History</button>
         <button type="button" class="button" data-action="revert">Revert</button>
         <button type="button" class="button" data-action="cleanUp" title="Normalize to the set: currentColor, stroke width 1, round caps and joins, no inline styles">Clean up</button>
         <button type="button" class="button" data-action="duplicate">Duplicate</button>
@@ -114,6 +133,31 @@
         <button type="button" class="button" data-action="copy">Copy</button>
         <button type="button" class="button button--primary" data-action="save">Save</button>
       </footer>
+    </dialog>
+
+    <dialog id="account" class="account-dialog" aria-labelledby="account-title">
+      <form class="account-form" novalidate>
+        <h2 id="account-title">Sign in</h2>
+        <p class="account-intro"></p>
+        <label class="field" data-field="email">
+          <span>Email</span>
+          <input name="email" type="email" autocomplete="username" required />
+        </label>
+        <label class="field" data-field="password">
+          <span>Password</span>
+          <input name="password" type="password" autocomplete="current-password" minlength="8" required />
+        </label>
+        <p class="account-message" role="alert"></p>
+        <div class="account-actions">
+          <button type="button" class="link-button" data-mode="forgot">Forgot password?</button>
+          <span class="spacer"></span>
+          <button type="button" class="button" data-action="cancel">Cancel</button>
+          <button type="submit" class="button button--primary">Sign in</button>
+        </div>
+        <p class="account-switch">
+          <button type="button" class="link-button" data-mode="register">Editor without an account? Create one</button>
+        </p>
+      </form>
     </dialog>
   </body>
 </html>
