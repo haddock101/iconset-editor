@@ -1155,6 +1155,73 @@ html:has(.editor[open]) {
   cursor: pointer;
 }
 
+/* ---------- Editor size ---------- */
+
+/* The editor keeps one size while it's open, whatever the right column shows: tall enough for
+   the preview plus the largest properties panel (a path command with all its fields), within
+   the window. The code fills the left column; the right column scrolls if it ever needs more,
+   and History's list takes the space that's left. */
+.editor-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-footer .editor-status {
+  flex-basis: 100%; /* its own line, so a long message never moves the buttons */
+  min-height: 1.4em; /* kept even when empty */
+  margin-right: 0;
+  line-height: 1.4;
+}
+
+@media (min-width: 768px) {
+  .editor {
+    height: min(52rem, 100dvh - 2rem);
+  }
+
+  .editor-body {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .editor-code {
+    height: 100%;
+    min-height: 0;
+    resize: none;
+  }
+
+  .editor-preview {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .editor-canvas,
+  .editor-sizes {
+    flex-shrink: 0;
+  }
+
+  .history:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  /* While History is open, a smaller preview and no size row leave room for the list. */
+  .editor:has(.history:not([hidden])) .editor-canvas {
+    align-self: center;
+    width: min(100%, 15rem);
+  }
+
+  .editor:has(.history:not([hidden])) .editor-sizes {
+    display: none;
+  }
+
+  .history-list {
+    flex: 1;
+    max-height: none;
+    min-height: 0;
+  }
+}
+
 /* ---------- Phones and tablets ---------- */
 
 /* iOS zooms into any text field under 16px when it gets focus, and doesn't zoom back out,
