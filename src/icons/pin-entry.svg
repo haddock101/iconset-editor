@@ -1,3 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M12,22a1.917,1.917,0,0,1-1.5-2V8A1.485,1.485,0,0,1,12,6.5h.022A1.467,1.467,0,0,1,13.5,8v3.5l5.811,1.741a1.74,1.74,0,0,1,1.189,1.65V20A1.917,1.917,0,0,1,19,22"/><circle cx="4" cy="4" r="0.5"/><circle cx="8" cy="4" r="0.5"/><circle cx="4" cy="8" r="0.5"/><circle cx="8" cy="8" r="0.5"/><circle cx="4" cy="12" r="0.5"/><circle cx="8" cy="12" r="0.5"/><circle cx="12" cy="4" r="0.5"/>
+  <path d="M12,22a1.917,1.917,0,0,1-1.5-2V8A1.485,1.485,0,0,1,12,6.5h.022A1.467,1.467,0,0,1,13.5,8v3.5l5.811,1.741a1.74,1.74,0,0,1,1.189,1.65V20A1.917,1.917,0,0,1,19,22"/>
+  <circle cx="4" cy="4" r="0.5"/>
+  <circle cx="8" cy="4" r="0.5"/>
+  <circle cx="4" cy="8" r="0.5"/>
+  <circle cx="8" cy="8" r="0.5"/>
+  <circle cx="4" cy="12" r="0.5"/>
+  <circle cx="8" cy="12" r="0.5"/>
+  <circle cx="12" cy="4" r="0.5"/>
 </svg>

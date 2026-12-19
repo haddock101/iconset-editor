@@ -58,6 +58,11 @@ can add, change and delete icons from the browser and every change is kept as a 
   (and imported on their first save); the **Import them** banner copies all of them in at once.
   `npm run pull-icons` writes the database's icons into `src/icons` (and removes deleted ones), so
   git and the built-in fallback follow the site. Set `ICONSET_API` to pull from another API.
+- The other way round, `npm run push-icons` lists icons edited in `src/icons` that differ from the
+  database, and `npm run push-icons -- --apply` signs in (asks for your editor email and password)
+  and saves them as new revisions (`--note "…"` for their history). It only updates icons the
+  database already has, and skips any whose version on the site was never in git, i.e. changed on
+  the site meanwhile: run `pull-icons` first and compare.
 
 Running it locally (PHP 8.1+ and MySQL):
 
