@@ -395,24 +395,248 @@ input[type="range"]::-moz-range-thumb {
   stroke-width: var(--icon-stroke);
 }
 
-.copy-hint {
+/* Hover bar: Copy SVG | Edit. Always shown on touch screens, which have no hover. */
+.card-actions {
   position: absolute;
   inset: auto 0 0;
-  padding: 1.5vw 3px;
-  font-size: 0.7rem;
-  text-align: center;
+  display: flex;
   background: var(--hint-bg);
   opacity: 0;
   transition: opacity 0.5s ease-in-out;
 }
 
-.icon-card:hover .copy-hint,
-.icon-card:focus-visible .copy-hint,
-.icon-card.is-flashing .copy-hint {
+.card-actions button {
+  flex: 1;
+  padding: max(1.5vw, 0.5rem) 3px;
+  border: 0;
+  background: none;
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.card-actions button + button {
+  border-left: 1px solid var(--hint-bg);
+}
+
+.card-actions button:hover {
+  background: var(--hint-bg);
+}
+
+.card-actions button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+
+.icon-card:hover .card-actions,
+.icon-card:focus-within .card-actions {
   opacity: 1;
 }
 
-.icon-card:focus-visible {
+@media (hover: none) {
+  .card-actions {
+    opacity: 1;
+  }
+}
+
+/* ---------- Editor overlay ---------- */
+
+html:has(.editor[open]) {
+  overflow: hidden;
+}
+
+.editor {
+  width: min(960px, 100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
+}
+
+.editor[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.editor::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--gap) var(--gap) 0 calc(var(--gap) * 1.5);
+}
+
+.editor-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 200;
+}
+
+.editor-name {
+  font-weight: 900;
+}
+
+.editor-close {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.editor-close:hover {
+  background: var(--hint-bg);
+}
+
+.editor-body {
+  display: grid;
+  gap: calc(var(--gap) * 1.5);
+  padding: calc(var(--gap) * 1.5);
+  overflow: auto;
+}
+
+@media (min-width: 768px) {
+  .editor-body {
+    grid-template-columns: 1fr minmax(0, 360px);
+  }
+}
+
+.editor-code {
+  width: 100%;
+  min-height: 16rem;
+  padding: var(--gap);
+  border: 0;
+  border-radius: 7px;
+  background: var(--card-bg);
+  color: inherit;
+  box-shadow: var(--inset-shadow);
+  font: 0.8rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.editor-code:focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
+}
+
+.editor.has-error .editor-code {
+  box-shadow: var(--inset-shadow), 0 0 0 2px #f85a3e;
+}
+
+.editor-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.editor-canvas {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 7px;
+  background: var(--card-bg);
+  box-shadow: var(--inset-shadow);
+}
+
+.editor-grid,
+.editor-render,
+.editor-grid svg,
+.editor-render svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.editor-render {
+  color: var(--icon-color);
+}
+
+.editor.has-error .editor-render {
+  opacity: 0.3;
+}
+
+.grid-lines {
+  stroke: var(--fg);
+  stroke-opacity: 0.08;
+}
+
+.grid-center {
+  stroke: var(--fg);
+  stroke-opacity: 0.2;
+}
+
+.grid-keyline {
+  fill: none;
+  stroke: #389ac3;
+  stroke-opacity: 0.6;
+  stroke-dasharray: 4 3;
+}
+
+.editor-sizes {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-around;
+  color: var(--icon-color);
+}
+
+.editor-sizes figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.editor-sizes figcaption {
+  color: var(--muted);
+  font-size: 0.6rem;
+}
+
+.editor-error {
+  margin: 0;
+  color: #f85a3e;
+  font: 0.75rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.editor-error:empty {
+  display: none;
+}
+
+.editor-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--gap) / 2);
+  padding: 0 calc(var(--gap) * 1.5) calc(var(--gap) * 1.5);
+}
+
+.editor-status {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.editor-footer .button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.button--primary {
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 900;
+}
+
+.button--primary:hover {
+  background: var(--fg);
+  opacity: 0.85;
 }

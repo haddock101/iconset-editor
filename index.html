@@ -81,5 +81,31 @@
 
       <section id="iconset" aria-label="Icons"></section>
     </main>
+
+    <dialog id="editor" class="editor" aria-labelledby="editor-title">
+      <header class="editor-header">
+        <h2 id="editor-title">Edit <span class="editor-name"></span></h2>
+        <button type="button" class="editor-close" data-action="close" aria-label="Close">✕</button>
+      </header>
+      <div class="editor-body">
+        <textarea class="editor-code" spellcheck="false" autocomplete="off" aria-label="SVG markup"></textarea>
+        <div class="editor-preview">
+          <div class="editor-canvas">
+            <div class="editor-grid"></div>
+            <div class="editor-render"></div>
+          </div>
+          <div class="editor-sizes" aria-label="Actual sizes"></div>
+          <p class="editor-error" role="alert"></p>
+        </div>
+      </div>
+      <footer class="editor-footer">
+        <span class="editor-status" aria-live="polite"></span>
+        <button type="button" class="button" data-action="revert">Revert</button>
+        <button type="button" class="button" data-action="duplicate">Duplicate</button>
+        <button type="button" class="button" data-action="download">Download</button>
+        <button type="button" class="button" data-action="copy">Copy</button>
+        <button type="button" class="button button--primary" data-action="save">Save</button>
+      </footer>
+    </dialog>
   </body>
 </html>

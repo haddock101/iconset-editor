@@ -1,4 +1,7 @@
 import "./style.css";
+import { ICONS } from "./icons.js";
+import { createEditor } from "./editor.js";
+import { copyText, downloadBlob, flashLabel } from "./files.js";
 
 /** Swatches for the stroke color picker. */
 const PALETTE = [
@@ -14,70 +17,46 @@ const PALETTE = [
   "#389ac3",
 ];
 
-/**
- * Every file in src/icons is an icon; its file name is its name.
- * The raw file contents are exactly what gets copied to the clipboard.
- */
-const ICONS = Object.entries(
-  import.meta.glob("./icons/*.svg", { query: "?raw", import: "default", eager: true }),
-).map(([path, svg]) => ({
-  name: path.slice(path.lastIndexOf("/") + 1, -".svg".length),
-  svg: svg.trim(),
-}));
-
 const root = document.documentElement;
-const COPY_HINT = "Click to copy SVG";
+const grid = document.getElementById("iconset");
+const editor = createEditor(document.getElementById("editor"), { exists: (name) => icons.has(name) });
 
-function renderIcons(container) {
-  container.innerHTML = ICONS.map(
-    ({ name, svg }) => `
-      <button type="button" class="icon-card" data-name="${name}">
+/** Current icons by name; replaced when icon files change in dev (see HMR below). */
+let icons = new Map();
+
+function renderIcons(list) {
+  icons = new Map(list.map((icon) => [icon.name, icon]));
+  grid.innerHTML = list
+    .map(
+      ({ name, svg }) => `
+      <div class="icon-card" data-name="${name}">
         <span class="icon-name">${name}</span>
         ${svg.replace("<svg ", '<svg class="icon" aria-hidden="true" ')}
-        <span class="copy-hint" aria-live="polite">${COPY_HINT}</span>
-      </button>`,
-  ).join("");
+        <div class="card-actions">
+          <button type="button" data-action="copy" aria-label="Copy ${name} SVG">Copy SVG</button>
+          <button type="button" data-action="edit" aria-label="Edit ${name}">Edit</button>
+        </div>
+      </div>`,
+    )
+    .join("");
+}
 
-  const byName = new Map(ICONS.map((icon) => [icon.name, icon.svg]));
-
-  container.addEventListener("click", async (event) => {
+/** Clicking a card copies it, as before; the hover bar offers Copy and Edit explicitly. */
+function bindGrid() {
+  grid.addEventListener("click", async (event) => {
     const card = event.target.closest(".icon-card");
     if (!card) return;
-    const hint = card.querySelector(".copy-hint");
+    const icon = icons.get(card.dataset.name);
+    if (event.target.closest('[data-action="edit"]')) return editor.open(icon);
+
+    const copyButton = card.querySelector('[data-action="copy"]');
     try {
-      await copyText(byName.get(card.dataset.name));
-      hint.textContent = "Copied!";
+      await copyText(icon.svg);
+      flashLabel(copyButton, "Copied!");
     } catch {
-      hint.textContent = "Copy failed";
+      flashLabel(copyButton, "Copy failed");
     }
-    card.classList.add("is-flashing");
-    setTimeout(() => {
-      hint.textContent = COPY_HINT;
-      card.classList.remove("is-flashing");
-    }, 1200);
   });
-}
-
-/**
- * Clipboard API needs a secure context (https/localhost) and a focused page; fall back to the
- * legacy method otherwise, e.g. when testing on a phone over plain http on the LAN.
- */
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    legacyCopy(text);
-  }
-}
-
-function legacyCopy(text) {
-  const textarea = Object.assign(document.createElement("textarea"), { value: text });
-  textarea.style.cssText = "position:fixed;opacity:0";
-  document.body.append(textarea);
-  textarea.select();
-  const ok = document.execCommand("copy");
-  textarea.remove();
-  if (!ok) throw new Error("copy failed");
 }
 
 /** Bind a range input to a CSS custom property (in px) and its <output>. */
@@ -114,12 +93,10 @@ function bindDownloadAll(button) {
     try {
       const { zipSync, strToU8 } = await import("fflate");
       const files = Object.fromEntries(
-        ICONS.map(({ name, svg }) => [`${name}.svg`, strToU8(`${svg}\n`)]),
+        [...icons.values()].map(({ name, svg }) => [`${name}.svg`, strToU8(`${svg}\n`)]),
       );
       const zip = zipSync({ "iconset-editor": files }, { level: 9 });
-      const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
-      Object.assign(document.createElement("a"), { href: url, download: "iconset-editor.zip" }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(new Blob([zip], { type: "application/zip" }), "iconset-editor.zip");
     } finally {
       button.disabled = false;
     }
@@ -130,9 +107,16 @@ function bindDarkMode(checkbox) {
   checkbox.addEventListener("change", () => root.classList.toggle("dark", checkbox.checked));
 }
 
-renderIcons(document.getElementById("iconset"));
+renderIcons(ICONS);
+bindGrid();
 renderSwatches(document.querySelector(".swatches"));
 bindSlider("stroke-width", "--icon-stroke");
 bindSlider("icon-size", "--icon-size");
 bindDarkMode(document.getElementById("dark-mode"));
 bindDownloadAll(document.getElementById("download-all"));
+
+// Dev: when icon files change (saved from the editor, or edited on disk), re-render the grid
+// in place instead of reloading the page, so the editor and control settings stay put.
+if (import.meta.hot) {
+  import.meta.hot.accept("./icons.js", (module) => module && renderIcons(module.ICONS));
+}
