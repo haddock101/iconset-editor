@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Iconset extension</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@200;900&display=swap"
+    />
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <h1>Iconset based on Feathericons</h1>
+        <p>
+          Extension to match current iconset with missing glyphs. New icons created for most
+          pictograms, imitating the original style.
+        </p>
+        <p>
+          This "app" is only intended for display of icons to easily check rendering and sizes.
+          It has not been tested on various browsers nor is it intended for use as anything but a
+          tool. So ymmv...
+        </p>
+        <p class="info-note">
+          Source style and artwork from
+          <a href="https://feathericons.com" target="_blank" rel="noopener">feathericons.com</a>.
+        </p>
+      </header>
+
+      <section class="instructions">
+        <p><strong>Instructions</strong></p>
+        <p>
+          If you have Illustrator or another application that supports SVG input from the
+          clipboard you can simply click an icon and paste it into your app.
+        </p>
+        <p>If you want to use it in - for example - PowerPoint or Word, you need a few more steps.</p>
+        <ol>
+          <li>Click the desired icon.</li>
+          <li>Open a text editor and a new file.</li>
+          <li>Paste into the empty file.</li>
+          <li>Save as sensible-glyph-name.svg</li>
+          <li>Import file into relevant application.</li>
+        </ol>
+        <p>A <strong>complete set</strong> download option is planned.</p>
+      </section>
+
+      <section class="controls" aria-label="Display settings">
+        <div class="control">
+          <label for="stroke-width">Stroke size</label>
+          <input type="range" id="stroke-width" min="0.25" max="2" step="0.25" value="1" />
+          <output for="stroke-width" id="stroke-width-value"></output>
+        </div>
+
+        <div class="control">
+          <label for="icon-size">Icon size</label>
+          <input type="range" id="icon-size" min="12" max="128" step="4" value="48" />
+          <output for="icon-size" id="icon-size-value"></output>
+        </div>
+
+        <div class="control control--half control--colors">
+          <span class="control-label" id="stroke-color-label">Stroke color</span>
+          <div class="swatches" role="group" aria-labelledby="stroke-color-label"></div>
+        </div>
+
+        <div class="control control--half control--dark">
+          <label for="dark-mode">Dark mode</label>
+          <input type="checkbox" role="switch" id="dark-mode" class="switch" />
+        </div>
+      </section>
+
+      <section id="iconset" aria-label="Icons"></section>
+    </main>
+  </body>
+</html>
