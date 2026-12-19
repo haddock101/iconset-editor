@@ -640,3 +640,145 @@ html:has(.editor[open]) {
   background: var(--fg);
   opacity: 0.85;
 }
+
+/* ---------- Node properties (editor) ---------- */
+
+:root {
+  --node-accent: #f028a6;
+}
+
+/* The selected element or path command, drawn over the preview. */
+.node-highlight,
+.node-highlight * {
+  fill: none;
+  stroke: var(--node-accent);
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.editor-render svg * {
+  cursor: pointer; /* click a shape to put the text cursor in its markup */
+}
+
+.editor-handles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.handle {
+  fill: var(--card-bg);
+  stroke: var(--node-accent);
+  stroke-width: 2;
+  pointer-events: all;
+  cursor: grab;
+}
+
+:root.dark .handle {
+  fill: #333;
+}
+
+.handle--point {
+  fill: var(--node-accent);
+}
+
+.handle--control {
+  stroke-width: 1.5;
+}
+
+.handle:hover {
+  stroke-width: 3;
+}
+
+.editor-handles.is-dragging,
+.editor-handles.is-dragging .handle {
+  cursor: grabbing;
+}
+
+.handle-tie {
+  stroke: var(--node-accent);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.handle-mark {
+  fill: none;
+  stroke: var(--node-accent);
+  stroke-width: 1.5;
+}
+
+.node-props {
+  padding: var(--gap);
+  border-radius: 7px;
+  background: var(--panel-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
+.node-props-title {
+  margin: 0 0 calc(var(--gap) / 2);
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.node-props-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: calc(var(--gap) / 2);
+}
+
+.node-props-fields:empty {
+  display: none;
+}
+
+.prop {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.65rem;
+  color: var(--muted);
+}
+
+.prop--text {
+  grid-column: 1 / -1;
+}
+
+.prop--flag {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.prop input[type="text"] {
+  width: 100%;
+  padding: 0.3rem 0.4rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--fg);
+  box-shadow: var(--inset-shadow);
+  font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.prop input:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 1px;
+}
+
+.prop input.is-invalid {
+  box-shadow: var(--inset-shadow), 0 0 0 2px #f85a3e;
+}
+
+.node-props-hint {
+  margin: calc(var(--gap) / 2) 0 0;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.node-props-hint:empty {
+  display: none;
+}

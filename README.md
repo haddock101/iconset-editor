@@ -15,6 +15,9 @@ npm run build    # static site in dist/
 npm run preview  # serve the built site
 ```
 
+Live at https://iconset.shse.se/. `npm run deploy` builds and uploads `dist/` to the host with
+rsync (`npm run push` uploads only); files listed in `.rsync-exclude` are left alone on the server.
+
 ## Icons
 
 Each icon is a standalone file in [`src/icons/`](src/icons), 24×24 viewBox, `stroke="currentColor"`,
@@ -26,9 +29,21 @@ its name in the app, and the file's contents are exactly what "click to copy" pu
 Hover an icon and choose **Edit** to open the editor: the SVG markup next to a live preview on a
 24×24 grid (dashed line = 2px keyline), plus previews at 16–48 px.
 
+**Node properties**: put the text cursor in an element and its attributes show as fields under the
+preview; in a path's `d`, the command under the cursor shows instead (a curve's X1 Y1 X2 Y2 X Y, an
+arc's radii and flags…), and in a polyline's `points`, the point. The selection is highlighted in
+the preview with handles to drag (end points, curve control points, a circle's radius, a rect's
+corner), snapping to 0.5 (⌥ for 0.01). Dragging a path point carries its curve handles along, and
+a relative command after it is offset so the rest of the path stays put. Fields step with ↑/↓
+(⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
+preview to jump to its markup. Every change is written into the text, at the value's own place.
+
 Under `npm run dev`, **Save** (or ⌘S / Ctrl+S) writes the change back to `src/icons/<name>.svg`
 via a small dev-server plugin ([`vite-plugins/save-icons.js`](vite-plugins/save-icons.js)), and the
 grid updates in place. **Duplicate** saves what's in the editor as a new icon (suggested name
 `<name>-copy`; any unsaved edits go into the copy, the original stays unchanged) and switches to
-it. Review and commit the changes with git as usual. The built static site has no Save or
+it. **Clean up** normalizes SVG pasted from a drawing app to the set's conventions: the
+standard root attributes (`stroke="currentColor"`, stroke width 1, round caps and joins), no inline
+styles, hard-coded colors or stroke settings on the shapes, no editor metadata. Geometry and
+transforms are left alone. Review and commit the changes with git as usual. The built static site has no Save or
 Duplicate; Copy and Download still work there.

@@ -1,4 +1,6 @@
+import { cleanSvg, parseSvgMarkup } from "./clean-svg.js";
 import { copyText, downloadBlob, flashLabel } from "./files.js";
+import { createNodeProps } from "./node-props.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
 const ICON_ENDPOINT = "/__iconset/icons/";
@@ -16,6 +18,12 @@ export function createEditor(dialog, { exists }) {
   const nameEl = $(".editor-name");
   const code = $(".editor-code");
   const canvas = $(".editor-render");
+  const props = createNodeProps({
+    code: $(".editor-code"),
+    render: canvas,
+    overlay: $(".editor-handles"),
+    panel: $(".node-props"),
+  });
   const sizes = $(".editor-sizes");
   const error = $(".editor-error");
   const status = $(".editor-status");
@@ -52,6 +60,7 @@ export function createEditor(dialog, { exists }) {
     }
     dialog.classList.toggle("has-error", !isValid());
     updateStatus();
+    props.update();
   }
 
   function updateStatus(message) {
@@ -62,6 +71,7 @@ export function createEditor(dialog, { exists }) {
     }
     saveButton.disabled = !isValid() || !isDirty();
     duplicateButton.disabled = !isValid();
+    $('[data-action="cleanUp"]').disabled = !isValid();
     $('[data-action="revert"]').disabled = !isDirty();
   }
 
@@ -119,6 +129,14 @@ export function createEditor(dialog, { exists }) {
       code.value = saved;
       render();
     },
+    cleanUp() {
+      const result = cleanSvg(code.value);
+      if (result.error) return;
+      if (result.svg === code.value.trim()) return updateStatus(["Already clean.", ...result.notes].join(" "));
+      code.value = result.svg;
+      render();
+      updateStatus(["Cleaned up; review it, then Save.", ...result.notes].join(" "));
+    },
     async copy(button) {
       await copyText(code.value);
       flashLabel(button, "Copied!");
@@ -153,6 +171,7 @@ export function createEditor(dialog, { exists }) {
       code.value = saved;
       render();
       dialog.showModal();
+      props.update(); // positions handles now that the dialog is laid out
       code.focus();
       code.setSelectionRange(0, 0);
       code.scrollTop = 0;
@@ -189,15 +208,9 @@ function toIconName(text) {
 
 /** Parse markup into a detached <svg>, stripped of anything executable. */
 function parseSvg(text) {
-  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
-  const parserError = doc.querySelector("parsererror");
-  if (parserError) {
-    const message = parserError.textContent;
-    return { error: message.match(/error on line \d+ at column \d+: [^\n]*/i)?.[0] ?? message.split("\n")[0] };
-  }
-  const svg = doc.documentElement;
-  if (svg.localName !== "svg") return { error: "The root element must be <svg>." };
-
+  const parsed = parseSvgMarkup(text);
+  if (parsed.error) return parsed;
+  const { svg } = parsed;
   for (const el of svg.querySelectorAll("script, foreignObject")) el.remove();
   for (const el of [svg, ...svg.querySelectorAll("*")]) {
     for (const { name, value } of [...el.attributes]) {
