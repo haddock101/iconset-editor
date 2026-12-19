@@ -94,7 +94,12 @@
       <div class="search" role="search">
         <input type="search" id="icon-search" placeholder="Search icons" aria-label="Search icons" aria-keyshortcuts="/" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
         <kbd class="search-key" aria-hidden="true">/</kbd>
-        <output class="search-count" for="icon-search" aria-live="polite"></output>
+        <select id="icon-filter" aria-label="Show icons">
+          <option value="all">All icons</option>
+          <option value="work">Needs work</option>
+          <option value="errors">Errors</option>
+        </select>
+        <output class="search-count" for="icon-search icon-filter" aria-live="polite"></output>
       </div>
       <div class="search-empty" hidden></div>
 
@@ -111,7 +116,13 @@
         <button type="button" class="editor-close" data-action="close" aria-label="Close">✕</button>
       </header>
       <div class="editor-body">
-        <textarea class="editor-code" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="SVG markup"></textarea>
+        <div class="editor-source">
+          <textarea class="editor-code" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="SVG markup"></textarea>
+          <section class="check" aria-label="Checker">
+            <h3 class="check-title">Check <span class="check-summary"></span></h3>
+            <ol class="check-list"></ol>
+          </section>
+        </div>
         <div class="editor-preview">
           <div class="editor-canvas">
             <div class="editor-grid"></div>

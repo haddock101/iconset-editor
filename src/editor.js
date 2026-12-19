@@ -6,6 +6,7 @@ import { roundSvg } from "./round-svg.js";
 import { askText, plainInput } from "./ask.js";
 import { createUndo } from "./undo.js";
 import { NAME } from "./store.js";
+import { checkSvg, summarize } from "./check-svg.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
 const NEW_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
@@ -43,6 +44,9 @@ export function createEditor(dialog, { store }) {
   const history = $(".history");
   const historyList = $(".history-list");
   const nodePanel = $(".node-props");
+  const checkList = $(".check-list");
+  const checkSummary = $(".check-summary");
+  let checked = null; // markup the check list shows
   const roundDecimals = $(".round-decimals");
   roundDecimals.value = localStorage.getItem("iconset-editor.round") ?? "1";
   roundDecimals.addEventListener("change", () => localStorage.setItem("iconset-editor.round", roundDecimals.value));
@@ -76,7 +80,55 @@ export function createEditor(dialog, { store }) {
     dialog.classList.toggle("has-error", !isValid());
     updateStatus();
     props.update();
+    updateCheck();
   }
+
+  /** The checker's findings for the markup; each selects the place it's about. */
+  function updateCheck() {
+    if (checked === code.value) return;
+    checked = code.value;
+    const issues = checkSvg(code.value);
+    const { error: errors, warning: warnings } = summarize(issues);
+    checkSummary.textContent = issues.length
+      ? [errors && `${errors} error${errors === 1 ? "" : "s"}`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`]
+          .filter(Boolean)
+          .join(", ")
+      : "";
+    checkSummary.dataset.level = errors ? "error" : warnings ? "warning" : "";
+    if (!issues.length) {
+      checkList.replaceChildren(Object.assign(document.createElement("li"), { className: "check-ok", textContent: "No problems found." }));
+      return;
+    }
+    checkList.replaceChildren(
+      ...issues.map(({ level, message, start, end }) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "check-item";
+        button.dataset.level = level;
+        button.dataset.start = start;
+        button.dataset.end = end;
+        const line = code.value.slice(0, start).split("\n").length;
+        button.append(
+          Object.assign(document.createElement("span"), { className: "check-line", textContent: `L${line}` }),
+          Object.assign(document.createElement("span"), { textContent: message }),
+        );
+        button.title = `${level === "error" ? "Error" : "Warning"}: select it in the markup`;
+        item.append(button);
+        return item;
+      }),
+    );
+  }
+
+  checkList.addEventListener("click", (event) => {
+    const button = event.target.closest(".check-item");
+    if (!button) return;
+    const start = Number(button.dataset.start);
+    code.focus();
+    code.setSelectionRange(start, Number(button.dataset.end));
+    scrollToOffset(code, start);
+    props.update();
+  });
 
   function updateStatus(message) {
     status.textContent = message ?? (isNew ? "New icon, not saved yet" : isDirty() ? "Unsaved changes" : can.reason ?? "");
@@ -432,4 +484,27 @@ function gridSvg() {
       <path class="grid-center" d="M12 0V24M0 12H24" vector-effect="non-scaling-stroke"/>
       <rect class="grid-keyline" x="2" y="2" width="20" height="20" rx="0.5" vector-effect="non-scaling-stroke"/>
     </svg>`;
+}
+
+/** Scroll a (wrapping) textarea so the text at `offset` is in view, a third of the way down. */
+function scrollToOffset(textarea, offset) {
+  const style = getComputedStyle(textarea);
+  const mirror = document.createElement("div");
+  for (const name of ["font", "lineHeight", "padding", "letterSpacing", "tabSize"]) mirror.style[name] = style[name];
+  Object.assign(mirror.style, {
+    position: "absolute",
+    visibility: "hidden",
+    boxSizing: "border-box",
+    width: `${textarea.clientWidth}px`,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+  });
+  mirror.textContent = textarea.value.slice(0, offset);
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.append(marker);
+  document.body.append(mirror);
+  const top = marker.offsetTop;
+  mirror.remove();
+  textarea.scrollTop = Math.max(0, top - textarea.clientHeight / 3);
 }

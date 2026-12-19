@@ -1,8 +1,8 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
-const SET_VIEWBOX = "0 0 24 24";
+export const SET_VIEWBOX = "0 0 24 24";
 
 /** The set's root attributes, in the order every icon file uses them. */
-const ROOT_ATTRIBUTES = [
+export const ROOT_ATTRIBUTES = [
   ["xmlns", SVG_NS],
   ["viewBox", SET_VIEWBOX],
   ["fill", "none"],
@@ -13,13 +13,13 @@ const ROOT_ATTRIBUTES = [
 ];
 
 /** Elements that never contribute to an icon's drawing. */
-const DROP_ELEMENTS = new Set(["metadata", "title", "desc", "style", "script", "foreignObject"]);
+export const DROP_ELEMENTS = new Set(["metadata", "title", "desc", "style", "script", "foreignObject"]);
 
 /**
  * Attributes that would override the set's look (and the app's color/stroke controls),
  * or that are editor noise.
  */
-const DROP_ATTRIBUTES = new Set([
+export const DROP_ATTRIBUTES = new Set([
   "style",
   "class",
   "id",

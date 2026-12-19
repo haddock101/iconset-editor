@@ -454,7 +454,7 @@ function cubicToQuad(from, [c1, c2], to) {
  * start angle theta and sweep dtheta, and at(angle) for the point at an angle. Null if the arc
  * is drawn as a straight line (a zero radius, or start = end).
  */
-function arcCenter(from, { rx, ry, rotation, large, sweep }, to) {
+export function arcCenter(from, { rx, ry, rotation, large, sweep }, to) {
   rx = Math.abs(rx);
   ry = Math.abs(ry);
   if (!rx || !ry || (from[0] === to[0] && from[1] === to[1])) return null;

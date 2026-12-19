@@ -51,7 +51,8 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
   }
 
   function update() {
-    current = select(code.value, code.selectionStart);
+    // A selection (e.g. from the checker) counts as the cursor just inside its start.
+    current = select(code.value, code.selectionStart + (code.selectionEnd > code.selectionStart ? 1 : 0));
     const svg = render.querySelector("svg");
     svg?.querySelector(".node-highlight")?.remove();
     if (current && svg) {

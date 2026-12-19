@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import { unzipSync } from "fflate";
 import { editorOf, findChrome, projectCopy, ROOT, sleep, startChrome, startVite } from "../helpers/harness.mjs";
 import { PATHS } from "../fixtures/paths.mjs";
+import { checkSvg } from "../../src/check-svg.js";
 
 const skip = findChrome() ? false : "Chrome not found (set CHROME_PATH)";
 const ICON_COUNT = readdirSync(join(ROOT, "src/icons")).filter((f) => f.endsWith(".svg")).length;
@@ -389,6 +390,49 @@ describe("node properties", { skip }, () => {
     assert.equal(afterSplit.match(/[a-zA-Z]/g).length, 8, afterSplit); // bell's 7 commands + 1
     await page.js(`document.querySelector('[data-op=delete]').click()`);
     assert.equal((await editor.code()).match(/d="([^"]*)"/)[1].match(/[a-zA-Z]/g).length, 7);
+    await done();
+  });
+});
+
+describe("checker", { skip }, () => {
+  it("badges icons that need work, filters the grid to them, and lists what's wrong in the editor", async () => {
+    const { page, editor, done } = await app();
+    // Other tests add icons to the project copy: go by its files.
+    const dir = join(copy.dir, "src/icons");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".svg"));
+    const total = files.length;
+    await page.waitFor(`document.querySelectorAll('.icon-card').length === ${total}`);
+    const needsWork = files.filter((f) => checkSvg(readFileSync(join(dir, f), "utf8")).length).length;
+    assert.equal(await page.js(`document.querySelectorAll('.icon-check').length`), needsWork);
+
+    const filter = (value) => page.js(`(() => { const f = document.getElementById('icon-filter'); f.value = '${value}'; f.dispatchEvent(new Event('change')); return document.querySelector('.search-count').textContent; })()`);
+    assert.equal(await filter("work"), `${needsWork} of ${total}`);
+    assert.equal(await page.js(`[...document.querySelectorAll('.icon-card')].filter(c => !c.hidden && !c.querySelector('.icon-check')).length`), 0);
+    assert.equal(await filter("errors"), `0 of ${total}`);
+    assert.equal(await page.js(`document.querySelector('.search-empty').textContent`), "No icons with errors.");
+    await filter("all");
+
+    await editor.open("bell");
+    assert.equal(await page.js(`document.querySelector('.check-list').textContent`), "No problems found.");
+    const broken = `${SVG_OPEN}\n  <path d="M4,4L20,20"/>\n  <circle cx="12" cy="12" r="11"/>\n  <path d="M4,4L20,20"/>\n</svg>`;
+    await editor.setCode(broken);
+    assert.equal(await page.js(`document.querySelector('.check-summary').textContent`), "1 error, 4 warnings");
+    const items = await page.js(`[...document.querySelectorAll('.check-item')].map(b => [b.dataset.level, b.textContent])`);
+    assert.deepEqual(items.map(([level]) => level), ["warning", "warning", "warning", "warning", "error"]);
+    assert.match(items[4][1], /^L4This <path> is the same as the one on line 2/);
+
+    // Clicking a finding selects what it's about and shows it under Properties.
+    await page.click(".check-item[data-level=error]");
+    assert.deepEqual(
+      await page.js(`(() => { const t = document.querySelector('.editor-code'); return [document.activeElement === t, t.value.slice(t.selectionStart, t.selectionEnd)]; })()`),
+      [true, '<path d="M4,4L20,20"/>'],
+    );
+    assert.equal(await page.js(`document.querySelector('.node-props-title').textContent`), "path");
+
+    // Fixing it updates the list.
+    await editor.setCode(broken.replace(/\n  <path d="M4,4L20,20"\/>\n<\/svg>/, "\n</svg>").replace('r="11"', 'r="8"'));
+    assert.equal(await page.js(`document.querySelector('.check-list').textContent`), "No problems found.");
+    assert.equal(await page.js(`document.querySelector('.check-summary').textContent`), "");
     await done();
   });
 });

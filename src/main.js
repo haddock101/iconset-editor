@@ -6,6 +6,7 @@ import { parseSafeSvg } from "./clean-svg.js";
 import { createStore } from "./store.js";
 import { session } from "./api.js";
 import { bindAccount } from "./account.js";
+import { checkSvg, summarize } from "./check-svg.js";
 
 /** Swatches for the stroke color picker. */
 const PALETTE = [
@@ -29,6 +30,27 @@ const editor = createEditor(document.getElementById("editor"), { store });
 /** Icons on screen by name. */
 let icons = new Map();
 
+/** Checker results by markup, so re-rendering the grid only checks icons that changed. */
+const checks = new Map();
+function checkOf(svg) {
+  if (!checks.has(svg)) checks.set(svg, summarize(checkSvg(svg)));
+  return checks.get(svg);
+}
+
+/** A card's badge: a count of errors in red, or a dot for warnings only. */
+function checkBadge(card, { error, warning }) {
+  const level = error ? "error" : warning ? "warning" : "";
+  card.dataset.level = level;
+  if (!level) return;
+  const parts = [error && `${error} error${error === 1 ? "" : "s"}`, warning && `${warning} warning${warning === 1 ? "" : "s"}`];
+  const badge = document.createElement("span");
+  badge.className = "icon-check";
+  badge.dataset.level = level;
+  badge.textContent = error ? String(error) : "";
+  badge.title = `Checker: ${parts.filter(Boolean).join(", ")}. Open the editor to see them.`;
+  card.append(badge);
+}
+
 /**
  * Cards are built as elements: icons can come from the shared database, so each SVG goes
  * through parseSafeSvg rather than into innerHTML. Names are safe (letters, digits, hyphens).
@@ -51,6 +73,7 @@ function renderIcons(list) {
     element.classList.add("icon");
     element.setAttribute("aria-hidden", "true");
     card.querySelector(".card-actions").before(element);
+    checkBadge(card, checkOf(svg));
     return [card];
   });
   grid.replaceChildren(...cards);
@@ -58,6 +81,7 @@ function renderIcons(list) {
 }
 
 const search = document.getElementById("icon-search");
+const filter = document.getElementById("icon-filter");
 
 /**
  * Show only the cards whose name contains every word typed ("arrow up" finds arrow-up-right).
@@ -65,21 +89,29 @@ const search = document.getElementById("icon-search");
  */
 function applySearch() {
   const words = search.value.toLowerCase().split(/[\s-]+/).filter(Boolean);
+  const levels = { all: null, work: ["error", "warning"], errors: ["error"] }[filter.value];
+  const count = (wanted) => [...grid.children].filter((card) => wanted.includes(card.dataset.level)).length;
+  filter.options[1].textContent = `Needs work (${count(["error", "warning"])})`;
+  filter.options[2].textContent = `Errors (${count(["error"])})`;
   let shown = 0;
   for (const card of grid.children) {
-    const match = words.every((word) => card.dataset.name.includes(word));
+    const match = words.every((word) => card.dataset.name.includes(word)) && (!levels || levels.includes(card.dataset.level));
     card.hidden = !match;
     if (match) shown++;
   }
   const total = grid.children.length;
-  document.querySelector(".search-count").textContent = words.length ? `${shown} of ${total}` : `${total} icons`;
+  const filtered = words.length || levels;
+  document.querySelector(".search-count").textContent = filtered ? `${shown} of ${total}` : `${total} icons`;
   const empty = document.querySelector(".search-empty");
-  empty.hidden = !words.length || shown > 0;
-  empty.textContent = `No icon names contain “${search.value.trim()}”.`;
+  empty.hidden = !filtered || shown > 0;
+  empty.textContent = words.length
+    ? `No ${levels ? "such " : ""}icon names contain “${search.value.trim()}”.`
+    : `No icons with ${filter.value === "errors" ? "errors" : "errors or warnings"}.`;
 }
 
 function bindSearch() {
   search.addEventListener("input", applySearch);
+  filter.addEventListener("change", applySearch);
   search.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && search.value) {
       event.preventDefault();

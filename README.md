@@ -24,12 +24,12 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
 
 `npm test` runs everything with Node's built-in test runner, no extra packages (about 20 s):
 
-- [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete) and
-  rounding, on every icon. Only needs Node; `npm run test:unit` runs just these.
+- [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete),
+  rounding and the checker, on every icon. Only needs Node; `npm run test:unit` runs just these.
 - [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
   zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
   (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
-  and the phone layout.
+  undo, the checker's badges and list, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
   history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
 
@@ -125,6 +125,20 @@ the markup and every node property edit. Each edit is one step: a whole handle d
 field, a burst of ⌥↑/⌥↓ nudges on one number, a type or Split/Delete button, Round, Clean up,
 Revert, a pasted SVG's resize or loading a revision from History. Typing in the markup is grouped
 like a text editor's. Opening another icon starts a fresh history.
+
+**Check**, under the markup, lists what breaks the set's conventions, live as you type; click a
+finding to select what it's about (and show it under Properties). In the grid, icons with errors
+get a red count and icons with only warnings an amber dot, and the menu next to the search box
+shows just those (**Needs work**, **Errors**). The checks ([src/check-svg.js](src/check-svg.js)):
+
+- errors: a viewBox other than 0 0 24 24, a shape drawn twice, drawing outside the canvas, path data
+  that can't be read to the end, an icon that draws nothing;
+- warnings: drawing outside the 2px keyline (measured along curves and arcs, pointing at the
+  command that reaches out), a corner of straight lines just off the 0.5 grid (within 0.05: 11.98
+  for 12; points placed well off it and curve points are left alone), commands that go nowhere,
+  numbers with more than 3 decimals (**Round** fixes them), and root attributes, paint, styles or
+  elements that Clean up would fix or remove. Dots (a subpath under 0.1, like `M12,17h.01`) are
+  drawn on purpose and not flagged.
 
 **Round** rounds every coordinate to the precision picked next to it (1, 0.1, 0.01 or 0.001):
 path data, polyline/polygon points and the positions and sizes of shapes; viewBox, stroke widths
