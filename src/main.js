@@ -107,6 +107,25 @@ function renderSwatches(container) {
   });
 }
 
+/** Zip every icon file, as-is, into one download. The zip library is only loaded on first use. */
+function bindDownloadAll(button) {
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      const { zipSync, strToU8 } = await import("fflate");
+      const files = Object.fromEntries(
+        ICONS.map(({ name, svg }) => [`${name}.svg`, strToU8(`${svg}\n`)]),
+      );
+      const zip = zipSync({ "iconset-editor": files }, { level: 9 });
+      const url = URL.createObjectURL(new Blob([zip], { type: "application/zip" }));
+      Object.assign(document.createElement("a"), { href: url, download: "iconset-editor.zip" }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 function bindDarkMode(checkbox) {
   checkbox.addEventListener("change", () => root.classList.toggle("dark", checkbox.checked));
 }
@@ -116,3 +135,4 @@ renderSwatches(document.querySelector(".swatches"));
 bindSlider("stroke-width", "--icon-stroke");
 bindSlider("icon-size", "--icon-size");
 bindDarkMode(document.getElementById("dark-mode"));
+bindDownloadAll(document.getElementById("download-all"));

@@ -169,13 +169,44 @@ h1 {
   line-height: calc(var(--thumb-size) + 2px);
 }
 
-.control--dark {
-  flex-direction: row;
+.control--side {
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--gap);
+}
+
+.dark-toggle {
+  display: flex;
   align-items: flex-start;
 }
 
-.control--dark label {
+.dark-toggle label {
   line-height: calc(var(--thumb-size) + 2px);
+}
+
+.button {
+  padding: calc(var(--gap) * 0.75) var(--gap);
+  border: 0;
+  border-radius: 7px;
+  background: var(--panel-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.button:hover {
+  background: var(--card-bg);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.button:disabled {
+  cursor: progress;
+  opacity: 0.6;
 }
 
 @media (min-width: 1024px) {
