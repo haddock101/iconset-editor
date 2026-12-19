@@ -437,6 +437,43 @@ describe("checker", { skip }, () => {
   });
 });
 
+describe("checker fixes", { skip }, () => {
+  it("fixes one finding, or all of them in one undo step", async () => {
+    const { page, editor, done } = await app();
+    await editor.open("bell");
+    const messy = `${SVG_OPEN}\n  <path d="M5.95,10v4m2.55-4v4h0"/>\n  <path d="M5.95,10v4m2.55-4v4h0"/>\n</svg>`;
+    await editor.setCode(messy);
+    const fixes = () => page.js(`[...document.querySelectorAll('.check-fix')].map(b => b.textContent)`);
+    assert.deepEqual(await fixes(), ["Snap", "Delete", "Delete"]);
+    assert.equal(await page.js(`document.querySelector('[data-action=fixAll]').textContent`), "Fix all (3)");
+
+    // One fix: the snap. Undo takes it back.
+    await page.click(".check-fix");
+    assert.equal(await editor.code(), messy.replace('M5.95,10v4m2.55-4v4h0"/>\n  <path', 'M6,10v4m2.5-4v4h0"/>\n  <path'));
+    assert.match(await editor.status(), /^Move it to 6, 10: done/);
+    await page.click('[data-action="undo"]');
+    assert.equal(await editor.code(), messy);
+
+    // Fix all: the copy and the h0 go first, then the snap; one step to undo.
+    await page.click('[data-action="fixAll"]');
+    assert.equal(await editor.code(), `${SVG_OPEN}\n  <path d="M6,10v4m2.5-4v4"/>\n</svg>`);
+    assert.equal(await page.js(`document.querySelector('.check-list').textContent`), "No problems found.");
+    assert.equal(await page.js(`document.querySelector('[data-action=fixAll]').hidden`), true);
+    assert.match(await editor.status(), /^Fixed 3 findings/);
+    await page.click('[data-action="undo"]');
+    assert.equal(await editor.code(), messy);
+
+    // Clean up and Fit run as the editor's own.
+    await editor.setCode(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M8,8H40" stroke="red"/></svg>`);
+    assert.deepEqual((await fixes()).sort(), ["Clean up", "Clean up", "Clean up", "Clean up", "Clean up", "Clean up", "Fit"]);
+    await page.click('.check-fix[title^="Scale"]');
+    assert.match(await editor.code(), /^<svg[^>]*viewBox="0 0 24 24"/);
+    await page.click('[data-action="fixAll"]');
+    assert.deepEqual(await fixes(), []);
+    await done();
+  });
+});
+
 describe("undo", { skip }, () => {
   const CMD = 4; // ⌘ (Meta) in DevTools modifiers
   const SHIFT = 8;

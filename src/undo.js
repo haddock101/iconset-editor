@@ -27,7 +27,9 @@ export function createUndo(code, { onRestore }) {
 
     /** Note where the selection is just before a change, so undoing that change puts it back. */
     beforeChange() {
-      if (steps[index].value !== code.value) return;
+      // A change that wasn't recorded (made by script elsewhere) becomes a step of its own first,
+      // so undoing what comes next goes back to it, not past it.
+      if (steps[index].value !== code.value) undo.record();
       steps[index].start = code.selectionStart;
       steps[index].end = code.selectionEnd;
     },

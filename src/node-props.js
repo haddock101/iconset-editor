@@ -13,10 +13,12 @@ import {
   deleteSegment,
   splitSegment,
   formatNumber,
+  moveNode,
   numberAt,
   parsePathData,
   parsePoints,
   scanElements,
+  shiftEdits,
 } from "./svg-source.js";
 
 const SNAP = 0.5; // drag grid, in icon units
@@ -404,52 +406,12 @@ function segmentSelection(el, segments, k) {
 const numberField = (label, param) => ({ label, kind: "number", value: formatNumber(param.value), start: param.start, end: param.end });
 const edit = (param, value) => ({ start: param.start, end: param.end, value: formatNumber(value) });
 
-/** The coordinate pairs a command is written with: [x index, y index, role]. */
-function coordinatePairs(s) {
-  return (
-    {
-      M: [[0, 1, "end"]],
-      L: [[0, 1, "end"]],
-      T: [[0, 1, "end"]],
-      H: [[0, null, "end"]],
-      V: [[null, 0, "end"]],
-      C: [[0, 1, "c1"], [2, 3, "c2"], [4, 5, "end"]],
-      S: [[0, 1, "c2"], [2, 3, "end"]],
-      Q: [[0, 1, "c"], [2, 3, "end"]],
-      A: [[5, 6, "end"]],
-    }[s.upper] ?? []
-  );
-}
-
 /**
  * A path command's end point. Dragging it moves its curve handles along (like a node in a drawing
  * app), and a relative command after it is offset so the rest of the path stays where it is.
  */
 function nodeHandle(segments, k, kind = "node") {
-  const s = segments[k];
-  return {
-    at: s.to,
-    kind,
-    write(p) {
-      const delta = [p[0] - s.to[0], p[1] - s.to[1]];
-      const edits = [];
-      const shift = (seg, [ix, iy], by) => {
-        if (ix != null) edits.push(edit(seg.params[ix], seg.params[ix].value + by[0]));
-        if (iy != null) edits.push(edit(seg.params[iy], seg.params[iy].value + by[1]));
-      };
-      for (const pair of coordinatePairs(s)) {
-        if (pair[2] === "end" || pair[2] === "c2") shift(s, pair, delta);
-      }
-      const next = segments[k + 1];
-      if (next && next.upper !== "Z") {
-        for (const pair of coordinatePairs(next)) {
-          if (next.relative && pair[2] !== "c1") shift(next, pair, [-delta[0], -delta[1]]);
-          if (!next.relative && pair[2] === "c1") shift(next, pair, delta);
-        }
-      }
-      return edits;
-    },
-  };
+  return { at: segments[k].to, kind, write: (p) => shiftEdits(moveNode(segments, k, p)) };
 }
 
 function controlHandle(s, control) {

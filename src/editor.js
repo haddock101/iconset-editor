@@ -6,7 +6,7 @@ import { roundSvg } from "./round-svg.js";
 import { askText, plainInput } from "./ask.js";
 import { createUndo } from "./undo.js";
 import { NAME } from "./store.js";
-import { checkSvg, summarize } from "./check-svg.js";
+import { checkSvg, fixAll, summarize } from "./check-svg.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
 const NEW_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
@@ -46,7 +46,9 @@ export function createEditor(dialog, { store }) {
   const nodePanel = $(".node-props");
   const checkList = $(".check-list");
   const checkSummary = $(".check-summary");
+  const fixAllButton = $('[data-action="fixAll"]');
   let checked = null; // markup the check list shows
+  let issues = []; // ... and its findings
   const roundDecimals = $(".round-decimals");
   roundDecimals.value = localStorage.getItem("iconset-editor.round") ?? "1";
   roundDecimals.addEventListener("change", () => localStorage.setItem("iconset-editor.round", roundDecimals.value));
@@ -87,7 +89,10 @@ export function createEditor(dialog, { store }) {
   function updateCheck() {
     if (checked === code.value) return;
     checked = code.value;
-    const issues = checkSvg(code.value);
+    issues = checkSvg(code.value);
+    const fixable = issues.filter((i) => i.fix?.auto).length;
+    fixAllButton.hidden = !fixable;
+    fixAllButton.textContent = `Fix all (${fixable})`;
     const { error: errors, warning: warnings } = summarize(issues);
     checkSummary.textContent = issues.length
       ? [errors && `${errors} error${errors === 1 ? "" : "s"}`, warnings && `${warnings} warning${warnings === 1 ? "" : "s"}`]
@@ -100,7 +105,7 @@ export function createEditor(dialog, { store }) {
       return;
     }
     checkList.replaceChildren(
-      ...issues.map(({ level, message, start, end }) => {
+      ...issues.map(({ level, message, start, end, fix }, index) => {
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
@@ -115,12 +120,35 @@ export function createEditor(dialog, { store }) {
         );
         button.title = `${level === "error" ? "Error" : "Warning"}: select it in the markup`;
         item.append(button);
+        if (fix) {
+          const fixButton = Object.assign(document.createElement("button"), { type: "button", className: "button check-fix", textContent: fix.label, title: fix.title });
+          fixButton.dataset.fix = index;
+          item.append(fixButton);
+        }
         return item;
       }),
     );
   }
 
+  /** Run a checker fix on `text`: its own edit, or the Clean up / Fit the editor does. */
+  function runFix(fix, text) {
+    if (fix.apply) return fix.apply(text);
+    if (fix.action === "cleanUp") return cleanSvg(text).svg ?? text;
+    if (fix.action === "fit") return fitToGrid(text)?.svg ?? text;
+    return text;
+  }
+
   checkList.addEventListener("click", (event) => {
+    const fixButton = event.target.closest(".check-fix");
+    if (fixButton) {
+      const issue = checked === code.value ? issues[Number(fixButton.dataset.fix)] : null;
+      if (!issue) return updateCheck();
+      const text = runFix(issue.fix, code.value);
+      if (text === code.value) return updateStatus(`${issue.fix.label}: nothing to change.`);
+      replaceCode(text, Math.min(issue.start + 1, text.length));
+      updateStatus(`${issue.fix.title}: done. ⌘Z undoes it.`);
+      return;
+    }
     const button = event.target.closest(".check-item");
     if (!button) return;
     const start = Number(button.dataset.start);
@@ -341,6 +369,12 @@ export function createEditor(dialog, { store }) {
       if (!result.changed) return updateStatus(`Every coordinate is already a multiple of ${step}.`);
       replaceCode(result.text, result.caret);
       updateStatus(`Rounded ${result.changed} number${result.changed === 1 ? "" : "s"} to multiples of ${step}. ⌘Z undoes it.`);
+    },
+    fixAll() {
+      const { text, fixed } = fixAll(code.value, runFix);
+      if (!fixed) return updateStatus("Nothing Fix all can change.");
+      replaceCode(text);
+      updateStatus(`Fixed ${fixed} finding${fixed === 1 ? "" : "s"}. ⌘Z undoes it.`);
     },
     cleanUp() {
       const result = cleanSvg(code.value);

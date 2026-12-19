@@ -25,11 +25,12 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
 `npm test` runs everything with Node's built-in test runner, no extra packages (about 20 s):
 
 - [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete),
-  rounding and the checker, on every icon. Only needs Node; `npm run test:unit` runs just these.
+  rounding, the checker and its fixes (Fix all on every icon moves no point more than 0.05),
+  on every icon. Only needs Node; `npm run test:unit` runs just these.
 - [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
   zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
   (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
-  undo, the checker's badges and list, and the phone layout.
+  undo, the checker's badges, list and fixes, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
   history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
 
@@ -139,6 +140,15 @@ shows just those (**Needs work**, **Errors**). The checks ([src/check-svg.js](sr
   numbers with more than 3 decimals (**Round** fixes them), and root attributes, paint, styles or
   elements that Clean up would fix or remove. Dots (a subpath under 0.1, like `M12,17h.01`) are
   drawn on purpose and not flagged.
+
+Most findings have a fix button: **Snap** moves a corner onto the grid the way dragging it would
+(curve handles come along, and the rest of the path stays put; a vertical or horizontal line moves
+across as a whole), **Delete** removes a command that goes nowhere, a copy of a shape or a shape that
+draws nothing, **Remove** drops path data that isn't drawn anyway, **Round** rounds to 3 decimals,
+**Clean up** runs Clean up and **Fit** scales a drawing with another viewBox to 24×24. **Fix all**
+applies all of them except Fit, deletions first, as one undo step. Apart from snaps (at most 0.05)
+none of them change the drawing. Keyline findings have no fix: shrinking or moving is a design
+decision.
 
 **Round** rounds every coordinate to the precision picked next to it (1, 0.1, 0.01 or 0.001):
 path data, polyline/polygon points and the positions and sizes of shapes; viewBox, stroke widths

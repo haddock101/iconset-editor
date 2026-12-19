@@ -512,6 +512,67 @@ function arcToCubics(from, params, to) {
   return pieces;
 }
 
+// ---------- Moving a node ----------
+
+/** The coordinate pairs a command is written with: [x index, y index, role]. */
+function coordinatePairs(s) {
+  return (
+    {
+      M: [[0, 1, "end"]],
+      L: [[0, 1, "end"]],
+      T: [[0, 1, "end"]],
+      H: [[0, null, "end"]],
+      V: [[null, 0, "end"]],
+      C: [[0, 1, "c1"], [2, 3, "c2"], [4, 5, "end"]],
+      S: [[0, 1, "c2"], [2, 3, "end"]],
+      Q: [[0, 1, "c"], [2, 3, "end"]],
+      A: [[5, 6, "end"]],
+    }[s.upper] ?? []
+  );
+}
+
+/**
+ * Move segment k's end point to p: its curve handle comes along, and the next command is adjusted
+ * so the rest of the path stays where it is (a relative one is offset back; an absolute one's
+ * first handle comes along). An H / V after it moves along across, as the line it draws. Shifts add up in `shifts` (param start → { param, by }), so moves
+ * can be combined; shiftEdits turns them into edits.
+ */
+export function moveNode(segments, k, p, shifts = new Map()) {
+  const s = segments[k];
+  const delta = [p[0] - s.to[0], p[1] - s.to[1]];
+  const shift = (seg, [ix, iy], by) => {
+    for (const [i, d] of [[ix, by[0]], [iy, by[1]]]) {
+      if (i == null) continue;
+      const param = seg.params[i];
+      const entry = shifts.get(param.start) ?? { param, by: 0 };
+      entry.by += d;
+      shifts.set(param.start, entry);
+    }
+  };
+  for (const pair of coordinatePairs(s)) {
+    if (pair[2] === "end" || pair[2] === "c2") shift(s, pair, delta);
+  }
+  // An H or V after it keeps its other coordinate from this point, so its end moves along that
+  // way: carry that on to the command after it, until one can take it up.
+  let carry = delta;
+  for (let j = k + 1; j < segments.length && (carry[0] || carry[1]); j++) {
+    const next = segments[j];
+    if (next.upper === "Z") break;
+    for (const pair of coordinatePairs(next)) {
+      if (next.relative && pair[2] !== "c1") shift(next, pair, [-carry[0], -carry[1]]);
+      if (!next.relative && pair[2] === "c1") shift(next, pair, carry);
+    }
+    if (next.upper === "H") carry = [0, carry[1]];
+    else if (next.upper === "V") carry = [carry[0], 0];
+    else break;
+  }
+  return shifts;
+}
+
+export function shiftEdits(shifts) {
+  return [...shifts.values()].map(({ param, by }) => ({ start: param.start, end: param.end, value: formatNumber(param.value + by) }));
+}
+
 // ---------- Polyline / polygon points ----------
 
 /** Parse `points` (at offset `base`) into [{ x: param, y: param }]. */
