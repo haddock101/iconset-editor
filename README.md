@@ -50,5 +50,8 @@ grid updates in place. **Duplicate** saves what's in the editor as a new icon (s
 it. **Clean up** normalizes SVG pasted from a drawing app to the set's conventions: the
 standard root attributes (`stroke="currentColor"`, stroke width 1, round caps and joins), no inline
 styles, hard-coded colors or stroke settings on the shapes, no editor metadata. Geometry and
-transforms are left alone. Review and commit the changes with git as usual. The built static site has no Save or
+transforms are left alone. A whole SVG **pasted** into the editor whose viewBox isn't
+`0 0 24 24` is scaled (uniformly, centered) to fill the 24×24 grid. The scale is written into the
+coordinates, not added as a transform, so stroke widths scale with it and stay consistent; one with
+no viewBox or size is fitted to its drawing, inside the keyline. ⌘Z undoes the resize. Review and commit the changes with git as usual. The built static site has no Save or
 Duplicate; Copy and Download still work there.

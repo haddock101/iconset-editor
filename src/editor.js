@@ -1,4 +1,5 @@
 import { cleanSvg, parseSvgMarkup } from "./clean-svg.js";
+import { fitToGrid } from "./fit-svg.js";
 import { copyText, downloadBlob, flashLabel } from "./files.js";
 import { createNodeProps } from "./node-props.js";
 
@@ -162,6 +163,21 @@ export function createEditor(dialog, { exists }) {
     }
   });
   code.addEventListener("input", render);
+
+  // A whole SVG pasted from elsewhere (another icon set, a drawing app) is scaled to fill 24×24.
+  code.addEventListener("paste", (event) => {
+    const pasted = event.clipboardData?.getData("text/plain") ?? "";
+    if (!/<svg[\s>]/i.test(pasted)) return;
+    const fitted = fitToGrid(pasted);
+    if (!fitted) return;
+    event.preventDefault();
+    // insertText keeps the paste undoable with ⌘Z; setRangeText where that isn't supported.
+    if (!document.execCommand("insertText", false, fitted.svg)) {
+      code.setRangeText(fitted.svg, code.selectionStart, code.selectionEnd, "end");
+      code.dispatchEvent(new Event("input"));
+    }
+    updateStatus(`Resized from viewBox “${fitted.from}” to 24×24. Clean up matches it to the set's style.`);
+  });
 
   return {
     open(icon) {

@@ -111,16 +111,21 @@ function sizeViewBox(root) {
   return width > 0 && height > 0 ? `0 0 ${width} ${height}` : null;
 }
 
-function serialize(el, indent) {
+/** One element per line, indented by two spaces per level; text-only content stays inline. */
+export function serialize(el, indent) {
   const tag = el.localName;
   const attributes = formatAttributes([...el.attributes].map(({ name, value }) => [name, value]));
   const children = [...el.children];
+  const text = el.textContent.trim();
+  if (!children.length && text) return `${indent}<${tag}${attributes}>${escapeText(text)}</${tag}>`;
   if (!children.length) return `${indent}<${tag}${attributes}/>`;
   const inner = children.map((child) => serialize(child, `${indent}  `)).join("\n");
   return `${indent}<${tag}${attributes}>\n${inner}\n${indent}</${tag}>`;
 }
 
-function formatAttributes(pairs) {
+const escapeText = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+export function formatAttributes(pairs) {
   return pairs
     .map(([name, value]) => ` ${name}="${value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}"`)
     .join("");
