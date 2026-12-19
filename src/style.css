@@ -825,3 +825,22 @@ html:has(.editor[open]) {
   color: var(--muted);
   font-size: 0.7rem;
 }
+
+.op-button {
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: var(--card-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.op-button:hover {
+  box-shadow: 0 0 0 1px var(--node-accent);
+}
+
+.op-button--delete:hover {
+  box-shadow: 0 0 0 1px #f85a3e;
+  color: #f85a3e;
+}

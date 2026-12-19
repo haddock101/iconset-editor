@@ -285,20 +285,114 @@ export function convertSegment(segments, k, type, relative, text, d) {
   }
 
   const edits = [{ start: s.start, end: s.end, value: writePieces(pieces, from, relative, sep) }];
+  const follow = keepNext(segments, k, text, sep, { start: end, handleChanged: type !== s.upper });
+  return { edits: follow ? [...edits, follow] : edits, start: s.start };
+}
 
-  // The command after it is rewritten (with the same absolute geometry) when it relied on this
-  // one's letter ("M1 2 3 4"), when it's relative and this one's end point moved (H / V), or when
-  // it's a smooth S / T whose first handle mirrors this command's last one.
-  const next = segments[k + 1];
-  if (next) {
-    const implicit = !/[a-zA-Z]/.test(text[next.start]);
-    const moved = end[0] !== to[0] || end[1] !== to[1];
-    const smooth = (next.upper === "S" || next.upper === "T") && type !== s.upper;
-    if (implicit || (moved && next.relative && next.upper !== "Z") || smooth) {
-      edits.push({ start: next.start, end: next.end, value: writePieces([absolutePiece(next)], end, next.relative, sep) });
+/**
+ * Split segment k at its middle into two commands of the same kind, without changing the shape:
+ * a new node to drag. A curve is split exactly (de Casteljau), an arc into two arcs, a close
+ * command into a line to its middle and the close.
+ */
+export function splitSegment(segments, k, text, d) {
+  const s = segments[k];
+  if (s.upper === "M") return null;
+  const sep = d.includes(",") ? "," : " ";
+  const { from, to } = s;
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let pieces;
+  switch (s.upper) {
+    case "L":
+    case "H":
+    case "V":
+      pieces = [[s.upper, mid(from, to)], [s.upper, to]];
+      break;
+    case "Z":
+      pieces = [["L", mid(from, to)], ["Z"]];
+      break;
+    case "C":
+    case "S": {
+      const [c1, c2] = s.cubic;
+      const [a, b, c] = [mid(from, c1), mid(c1, c2), mid(c2, to)];
+      const [ab, bc] = [mid(a, b), mid(b, c)];
+      const m = mid(ab, bc);
+      pieces = [["C", a, ab, m], ["C", bc, c, to]];
+      break;
     }
+    case "Q":
+    case "T": {
+      const [a, b] = [mid(from, s.quad), mid(s.quad, to)];
+      pieces = [["Q", a, mid(a, b)], ["Q", b, to]];
+      break;
+    }
+    case "A": {
+      const arc = arcCenter(from, s.arc, to);
+      if (!arc) {
+        pieces = [["L", mid(from, to)], ["L", to]];
+        break;
+      }
+      const m = arc.at(arc.theta + arc.dtheta / 2);
+      const { rx, ry, rotation, sweep } = s.arc;
+      pieces = [["A", [rx, ry, rotation, 0, sweep], m], ["A", [rx, ry, rotation, 0, sweep], to]];
+      break;
+    }
+    default:
+      return null;
+  }
+  const relative = s.relative && s.upper !== "Z";
+  const edits = [{ start: s.start, end: s.end, value: writePieces(pieces, from, relative, sep) }];
+  const follow = keepNext(segments, k, text, sep, { start: to, handleChanged: true });
+  return { edits: follow ? [...edits, follow] : edits, start: s.start };
+}
+
+/**
+ * Delete segment k, which is deleting its end node: the next command then runs from where k
+ * started. The rest of the path stays where it is. Deleting the first move makes the next
+ * command's end point the start.
+ */
+export function deleteSegment(segments, k, text, d) {
+  const s = segments[k];
+  const sep = d.includes(",") ? "," : " ";
+  const next = segments[k + 1];
+  if (k === 0 && next && next.upper !== "M") {
+    // The path must start with a move: start where the next command ended.
+    const start = writePieces([["M", next.to]], [0, 0], false, sep);
+    const edits = [{ start: s.start, end: next.end, value: start }];
+    const follow = keepNext(segments, k + 1, text, sep, { start: next.to, handleChanged: true });
+    return { edits: follow ? [...edits, follow] : edits, start: s.start };
+  }
+  const edits = [{ start: s.start, end: s.end, value: "" }];
+  const follow = keepNext(segments, k, text, sep, {
+    start: s.from,
+    handleChanged: true,
+    letterChanged: segments[k - 1]?.letter !== s.letter,
+  });
+  if (follow) {
+    // Replace the deleted command and the next one in one go.
+    return { edits: [{ start: s.start, end: next.end, value: follow.value }], start: s.start };
   }
   return { edits, start: s.start };
+}
+
+/**
+ * The command after segment k, rewritten with the same absolute geometry, when a change to k
+ * would otherwise change it: when it relied on k's letter ("M1 2 3 4"), when it's relative and
+ * now starts somewhere else, or when it's a smooth S / T and the handle it mirrors changed.
+ * Returns an edit, or null if it's fine as it is.
+ */
+function keepNext(segments, k, text, sep, { start, handleChanged = false, letterChanged = true }) {
+  const s = segments[k];
+  const next = segments[k + 1];
+  if (!next) return null;
+  const implicit = !/[a-zA-Z]/.test(text[next.start]) && letterChanged;
+  const moved = start[0] !== s.to[0] || start[1] !== s.to[1];
+  const smooth = (next.upper === "S" || next.upper === "T") && handleChanged;
+  // An H / V carries over its start's other coordinate: if that changed, it must become a line
+  // to keep its node where it is.
+  const offAxis = (next.upper === "H" && start[1] !== s.to[1]) || (next.upper === "V" && start[0] !== s.to[0]);
+  if (!implicit && !smooth && !offAxis && !(moved && next.relative && next.upper !== "Z")) return null;
+  const piece = offAxis ? ["L", next.to] : absolutePiece(next);
+  return { start: next.start, end: next.end, value: writePieces([piece], start, next.relative, sep) };
 }
 
 /** A segment as [letter, absolute points / arc values…, end], with S / T made explicit (C / Q). */
@@ -356,15 +450,14 @@ function cubicToQuad(from, [c1, c2], to) {
 }
 
 /**
- * An elliptical arc as cubic curves, one per (at most) 90°: [[c1, c2, end], …].
- * Endpoint-to-center conversion from the SVG spec (implementation notes F.6.5).
+ * An arc's center form (SVG spec, implementation notes F.6.5): radii (enlarged if too small),
+ * start angle theta and sweep dtheta, and at(angle) for the point at an angle. Null if the arc
+ * is drawn as a straight line (a zero radius, or start = end).
  */
-function arcToCubics(from, { rx, ry, rotation, large, sweep }, to) {
+function arcCenter(from, { rx, ry, rotation, large, sweep }, to) {
   rx = Math.abs(rx);
   ry = Math.abs(ry);
-  if (!rx || !ry || (from[0] === to[0] && from[1] === to[1])) {
-    return [[from, to, to]]; // drawn as a straight line
-  }
+  if (!rx || !ry || (from[0] === to[0] && from[1] === to[1])) return null;
   const phi = (rotation * Math.PI) / 180;
   const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
   const dx = (from[0] - to[0]) / 2;
@@ -388,11 +481,21 @@ function arcToCubics(from, { rx, ry, rotation, large, sweep }, to) {
   let dtheta = angle([(x1 - cxp) / rx, (y1 - cyp) / ry], [(-x1 - cxp) / rx, (-y1 - cyp) / ry]);
   if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
   if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+  const at = (a) => [cx + rx * Math.cos(a) * cos - ry * Math.sin(a) * sin, cy + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos];
+  return { rx, ry, cos, sin, theta, dtheta, at };
+}
 
+/**
+ * An elliptical arc as cubic curves, one per (at most) 90°: [[c1, c2, end], …].
+ * Endpoint-to-center conversion from the SVG spec (implementation notes F.6.5).
+ */
+function arcToCubics(from, params, to) {
+  const arc = arcCenter(from, params, to);
+  if (!arc) return [[from, to, to]]; // drawn as a straight line
+  const { rx, ry, cos, sin, theta, dtheta, at } = arc;
   const n = Math.max(1, Math.ceil(Math.abs(dtheta) / (Math.PI / 2) - 1e-9));
   const step = dtheta / n;
   const t = (4 / 3) * Math.tan(step / 4);
-  const at = (a) => [cx + rx * Math.cos(a) * cos - ry * Math.sin(a) * sin, cy + rx * Math.cos(a) * sin + ry * Math.sin(a) * cos];
   const tangent = (a) => [-rx * Math.sin(a) * cos - ry * Math.cos(a) * sin, -rx * Math.sin(a) * sin + ry * Math.cos(a) * cos];
   const pieces = [];
   for (let i = 0; i < n; i++) {

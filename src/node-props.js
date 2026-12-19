@@ -9,6 +9,8 @@ import {
   SEGMENT_TYPES,
   applyEdits,
   convertSegment,
+  deleteSegment,
+  splitSegment,
   formatNumber,
   numberAt,
   parsePathData,
@@ -88,9 +90,14 @@ export function createNodeProps({ code, render, overlay, panel }) {
   /** For a path command: buttons to change its type, and a relative/absolute switch. */
   function renderTypes() {
     const s = current.segment;
-    if (!s || s.upper === "M") {
+    if (!s) return typesEl.replaceChildren();
+    const ops = [
+      ...(s.upper === "M" ? [] : [opButton("split", "Split", "Insert a node in the middle of this command (the shape stays the same)")]),
+      opButton("delete", "Delete", "Delete this command (its end node); the next one runs from the previous point"),
+    ];
+    if (s.upper === "M") {
       // A move can't become a drawing command, but can switch between absolute and relative.
-      typesEl.replaceChildren(...(s ? [relativeSwitch(s)] : []));
+      typesEl.replaceChildren(relativeSwitch(s), ...ops);
       return;
     }
     typesEl.replaceChildren(
@@ -105,7 +112,14 @@ export function createNodeProps({ code, render, overlay, panel }) {
         return button;
       }),
       ...(s.upper === "Z" ? [] : [relativeSwitch(s)]),
+      ...ops,
     );
+  }
+
+  function opButton(op, label, title) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: `op-button op-button--${op}`, textContent: label, title });
+    button.dataset.op = op;
+    return button;
   }
 
   function relativeSwitch(s) {
@@ -124,6 +138,12 @@ export function createNodeProps({ code, render, overlay, panel }) {
   }
 
   typesEl.addEventListener("click", (event) => {
+    const op = event.target.closest("[data-op]")?.dataset.op;
+    if (op) {
+      const result = current?.[op]?.();
+      if (result) commit(result.edits, result.start);
+      return;
+    }
     const type = event.target.closest("[data-type]")?.dataset.type;
     const s = current?.segment;
     if (!type || !s || type === s.upper) return;
@@ -315,6 +335,8 @@ function select(text, caret) {
         ...sel,
         ...segmentSelection(el, segments, k),
         convert: (type, relative) => convertSegment(segments, k, type, relative, text, d.value),
+        split: () => splitSegment(segments, k, text, d.value),
+        delete: () => deleteSegment(segments, k, text, d.value),
       };
     }
     // Cursor elsewhere in the path: every command's end point can be dragged.

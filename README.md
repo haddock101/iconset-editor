@@ -39,7 +39,10 @@ buttons L H V C S Q T A change its type and **Relative** switches it between abs
 coordinates, keeping its start and end: a quadratic or an arc becomes an exact cubic (one per 90°
 of arc), a line becomes a straight curve with handles at its thirds, anything becomes a half-circle
 arc. H and V keep one coordinate of the end point. A smooth S/T after it is rewritten as C/Q so its
-shape doesn't change. Fields step with ↑/↓
+shape doesn't change. **Split** inserts a node in the middle of the command without changing the
+shape (a curve is split exactly, an arc into two arcs), ready to drag. **Delete** removes the
+command, i.e. its end node: the next command runs from the previous point, and every other node
+stays where it is. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
 
