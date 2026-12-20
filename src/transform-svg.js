@@ -1,8 +1,8 @@
 // Moving and scaling a shape (or one subpath of a path) by rewriting its coordinates: no
 // transform attribute, so the set's stroke width stays 1 and every number stays editable.
 
-import { Extent, sampleSegment, scanTags } from "./check-svg.js";
-import { formatNumber, parsePathData, parsePoints, PLAIN_NUMBER } from "./svg-source.js";
+import { Extent, sampleSegment, scanTags } from "./geometry.js";
+import { applyEdits, formatNumber, parsePathData, parsePoints, PLAIN_NUMBER } from "./svg-source.js";
 
 /**
  * The shape under the caret that can be moved and scaled, or null:
@@ -17,12 +17,50 @@ export function shapeAt(text, caret, { whole = false } = {}) {
   const index = tags.findIndex((t) => caret > t.start && caret < t.end);
   const tag = tags[index];
   if (!tag || index === 0 || tag.transformed) return null;
-  const attr = (name) => tag.attrs.find((a) => a.name === name);
-  const shape = tag.name === "path" ? pathShape(text, tag, attr("d"), caret, whole) : basicShape(tag, attr);
+  const shape = shapeOf(tag, caret, whole);
   return shape && { index, ...shape };
 }
 
-function pathShape(text, tag, d, caret, whole) {
+function shapeOf(tag, caret, whole) {
+  const attr = (name) => tag.attrs.find((a) => a.name === name);
+  return tag.name === "path" ? pathShape(tag, attr("d"), caret, whole) : basicShape(tag, attr);
+}
+
+/** Elements that draw; fitKeyline must be able to move all of them. */
+const DRAWN = new Set(["path", "circle", "ellipse", "rect", "line", "polyline", "polygon", "use", "image", "text"]);
+const SIZE = 24;
+const KEYLINE = 2;
+
+/**
+ * Fit the whole drawing inside the keyline (2–22): moved in if it fits, else scaled down evenly
+ * around its center to 20 at its largest, then moved in. Returns { text, scale } (the same text
+ * if it already fits), or null if something in it can't be moved (a transform, <use>, text…).
+ */
+export function fitKeyline(text) {
+  const tags = scanTags(text).slice(1).filter((t) => DRAWN.has(t.name));
+  const shapes = tags.map((t) => (t.transformed ? null : shapeOf(t, 0, true)));
+  if (!shapes.length || shapes.includes(null)) return null;
+  const box = shapes.reduce(
+    (b, { box: [x0, y0, x1, y1] }) => [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)],
+    [Infinity, Infinity, -Infinity, -Infinity],
+  );
+  const [lo, hi] = [KEYLINE, SIZE - KEYLINE];
+  const room = hi - lo;
+  const size = Math.max(box[2] - box[0], box[3] - box[1]);
+  const s = size > room ? room / size : 1;
+  const center = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  // Where the scaled box lands, and how far it must move to be inside.
+  const half = [((box[2] - box[0]) * s) / 2, ((box[3] - box[1]) * s) / 2];
+  const shift = [0, 1].map((k) => {
+    const [from, to] = [center[k] - half[k], center[k] + half[k]];
+    return from < lo ? lo - from : to > hi ? hi - to : 0;
+  });
+  if (s === 1 && !shift[0] && !shift[1]) return { text, scale: 1 };
+  const t = { scale: [s, s], origin: center, translate: shift };
+  return { text: applyEdits(text, shapes.flatMap((shape) => shape.transform(t)), 0).text, scale: s };
+}
+
+function pathShape(tag, d, caret, whole) {
   if (!d) return null;
   const segments = parsePathData(d.value, d.start);
   if (!segments.length) return null;

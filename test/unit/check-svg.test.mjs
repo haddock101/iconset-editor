@@ -190,10 +190,30 @@ describe("checker fixes", () => {
     assert.ok(fixes.filter(([rule]) => rule === "root").every(([, action, auto]) => action === "cleanUp" && auto));
   });
 
-  it("Fix all on every icon: nothing fixable left, and no point moves more than 0.05", () => {
+  it("scales or moves the whole icon to fit the keyline, when it can", () => {
+    const text = icon('<path d="M1,12H23"/>', '<circle cx="12" cy="12" r="4"/>');
+    const fit = checkSvg(text).find((i) => i.rule === "keyline").fix;
+    assert.equal(fit.label, "Scale to 91%");
+    assert.equal(fit.apply(text), icon('<path d="M2,12H22"/>', '<circle cx="12" cy="12" r="3.636"/>'));
+    const off = icon('<path d="M1,12H11"/>');
+    assert.equal(checkSvg(off).find((i) => i.rule === "keyline").fix.label, "Move in");
+    assert.equal(fix(off, "keyline"), icon('<path d="M2,12H12"/>'));
+    // Past the canvas too; and nothing offered when something in the icon can't be moved.
+    assert.equal(fix(icon('<path d="M-2,12H26"/>'), "canvas"), icon('<path d="M2,12H22"/>'));
+    assert.equal(checkSvg(icon('<path d="M1,12H23"/>', '<use href="#a"/>')).find((i) => i.rule === "keyline").fix, undefined);
+  });
+
+  it("Fix all on every icon: everything inside the keyline, nothing fixable left", () => {
     for (const [file, text] of icons) {
-      const { text: fixed } = fixAll(text);
-      assert.deepEqual(checkSvg(fixed).filter((i) => i.fix?.auto), [], file);
+      const left = checkSvg(fixAll(text).text);
+      assert.deepEqual(left.filter((i) => i.fix?.auto || i.rule === "keyline" || i.rule === "canvas"), [], file);
+    }
+  });
+
+  it("Fix all but fitting on every icon: no point moves more than 0.05", () => {
+    const noFit = (fix, t) => (fix.label.startsWith("Scale to") || fix.label === "Move in" ? t : fix.apply(t));
+    for (const [file, text] of icons) {
+      const { text: fixed } = fixAll(text, noFit);
       const [before, after] = [drawnPoints(text), drawnPoints(fixed)];
       assert.equal(after.length, before.length, file);
       before.forEach((points, e) => {

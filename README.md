@@ -167,10 +167,14 @@ Most findings have a fix button: **Snap** moves a corner onto the grid the way d
 (curve handles come along, and the rest of the path stays put; a vertical or horizontal line moves
 across as a whole), **Delete** removes a command that goes nowhere, a copy of a shape or a shape that
 draws nothing, **Remove** drops path data that isn't drawn anyway, **Round** rounds to 3 decimals,
-**Clean up** runs Clean up and **Fit** scales a drawing with another viewBox to 24×24. **Fix all**
-applies all of them except Fit, deletions first, as one undo step. Apart from snaps (at most 0.05)
-none of them change the drawing. Keyline findings have no fix: shrinking or moving is a design
-decision.
+**Clean up** runs Clean up and **Fit** scales a drawing with another viewBox to 24×24. Keyline and
+canvas findings get **Scale to N%** (or **Move in**, when the drawing fits but sits off to a side):
+the whole icon, every shape, is scaled evenly around the drawing's center to 20 at its largest
+and moved inside 2–22, written into the coordinates as Move & scale does; not offered when
+something in the icon can't be moved (a transform, `<use>`, text). **Fix all** applies all of them
+except Fit, deletions first and scaling last, as one undo step. Apart from snaps (at most 0.05) and
+scaling to fit, none of them change the drawing. With another viewBox than 0 0 24 24 the keyline,
+canvas and grid aren't checked until Fit has put it in the set's units.
 
 **Round** rounds every coordinate to the precision picked next to it (1, 0.1, 0.01 or 0.001):
 path data, polyline/polygon points and the positions and sizes of shapes; viewBox, stroke widths
