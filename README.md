@@ -1,5 +1,7 @@
 # iconset-editor
 
+[![Tests](https://github.com/haddock101/iconset-editor/actions/workflows/test.yml/badge.svg)](https://github.com/haddock101/iconset-editor/actions/workflows/test.yml)
+
 An extension to the [Feather](https://feathericons.com) iconset: new glyphs drawn in the
 original style, plus a small web app to preview them (stroke width, size, color, dark mode)
 and copy any icon's SVG to the clipboard.
@@ -34,6 +36,11 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
   undo, the checker's badges, list and fixes, move & scale, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
   history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
+
+On GitHub, [`.github/workflows/test.yml`](.github/workflows/test.yml) runs `npm test` and the build
+on every push and pull request, on Ubuntu with its Chrome and MySQL and PHP 8.3. There
+`REQUIRE_ALL_TESTS=1` turns a missing tool into a failure instead of skipped tests; `CI` runs
+Chrome without its sandbox, which the runner doesn't allow.
 
 The browser and site tests run from a temporary copy of the project, so they never change
 `src/icons`. The site tests create the MySQL database `iconset_test` and drop it afterwards; they

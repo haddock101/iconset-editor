@@ -1,0 +1,43 @@
+# npm test on every push and pull request: unit tests, the app in headless Chrome, and the PHP
+# API with a throwaway MySQL database. Uses what the Ubuntu runner has (Chrome, MySQL); PHP comes
+# with pdo_mysql from setup-php. REQUIRE_ALL_TESTS makes a missing tool fail the run instead of
+# skipping its tests.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql
+          coverage: none
+
+      - name: Start MySQL
+        run: sudo systemctl start mysql.service
+
+      - run: npm ci
+
+      - run: npm test
+        env:
+          TEST_DB_USER: root
+          TEST_DB_PASS: root
+          REQUIRE_ALL_TESTS: "1"
+
+      - run: npm run build

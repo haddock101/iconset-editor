@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { unzipSync } from "fflate";
-import { editorOf, findChrome, projectCopy, ROOT, sleep, startChrome, startVite } from "../helpers/harness.mjs";
+import { editorOf, findChrome, projectCopy, ROOT, skipReason, sleep, startChrome, startVite } from "../helpers/harness.mjs";
 import { PATHS } from "../fixtures/paths.mjs";
 import { checkSvg } from "../../src/check-svg.js";
 
-const skip = findChrome() ? false : "Chrome not found (set CHROME_PATH)";
+const skip = skipReason(findChrome() ? false : "Chrome not found (set CHROME_PATH)");
 const ICON_COUNT = readdirSync(join(ROOT, "src/icons")).filter((f) => f.endsWith(".svg")).length;
 const SVG_OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">`;
 

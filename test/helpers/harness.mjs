@@ -27,6 +27,15 @@ export function findChrome() {
   return candidates.find((path) => path && existsSync(path)) ?? null;
 }
 
+/**
+ * The reason a suite can't run (or false). Under REQUIRE_ALL_TESTS (CI) a missing tool fails the
+ * run instead of quietly skipping its tests.
+ */
+export function skipReason(reason) {
+  if (reason && process.env.REQUIRE_ALL_TESTS) throw new Error(`Can't run these tests: ${reason}`);
+  return reason;
+}
+
 /** Whether a command exists, e.g. php or mysql. */
 export function hasCommand(name) {
   return spawnSync("sh", ["-c", `command -v ${name}`]).status === 0;
@@ -108,6 +117,8 @@ export async function startChrome() {
     `--user-data-dir=${profile}`,
     "--no-first-run",
     "--no-default-browser-check",
+    // CI runners (Ubuntu 24.04) don't allow Chrome's sandbox for unprivileged users.
+    ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",
   ]);
   await waitFor(`http://127.0.0.1:${port}/json/version`, "Chrome");

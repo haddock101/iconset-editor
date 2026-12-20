@@ -11,7 +11,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { editorOf, findChrome, hasCommand, projectCopy, ROOT, sleep, startApi, startChrome, startVite } from "../helpers/harness.mjs";
+import { editorOf, findChrome, hasCommand, projectCopy, ROOT, skipReason, sleep, startApi, startChrome, startVite } from "../helpers/harness.mjs";
 
 const DB = {
   host: process.env.TEST_DB_HOST ?? "127.0.0.1",
@@ -37,7 +37,7 @@ function why() {
   if (ok.status !== 0) return `can't connect to MySQL as ${DB.user}@${DB.host} (set TEST_DB_USER / TEST_DB_PASS)`;
   return false;
 }
-const skip = why();
+const skip = skipReason(why());
 
 let api, copy, vite, chrome;
 const apiEnv = () => ({
