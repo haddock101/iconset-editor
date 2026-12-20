@@ -85,73 +85,7 @@ function pathShape(tag, d, caret, whole) {
   // Non-uniform scaling keeps an arc an arc only if its ellipse is upright (or a circle).
   const uniform = range.some((s) => s.arc && s.arc.rx !== s.arc.ry && s.arc.rotation % 90 !== 0);
 
-  const transform = (t) => {
-    t = { ...IDENTITY, ...t };
-    const T = mapper(t);
-    const [sx, sy] = t.scale;
-    const edits = [];
-    // Values are written rounded (3 decimals); relative ones count from where the rounded values
-    // put the pen, so rounding errors don't add up along the path.
-    const put = (s, i, value) => {
-      const text = formatNumber(value);
-      edits.push({ start: s.params[i].start, end: s.params[i].end, value: text });
-      return parseFloat(text);
-    };
-    const pair = (s, i, p, cur) => {
-      const o = s.relative ? cur : [0, 0];
-      return [o[0] + put(s, i, p[0] - o[0]), o[1] + put(s, i + 1, p[1] - o[1])];
-    };
-    let pen = segments[a].from; // outside the range nothing moves
-    let subpathStart = pen;
-    for (let i = a; i < b; i++) {
-      const s = segments[i];
-      const cur = pen;
-      const to = T(s.to);
-      switch (s.upper) {
-        case "M":
-          pen = subpathStart = pair(s, 0, to, cur);
-          break;
-        case "L":
-        case "T":
-          pen = pair(s, 0, to, cur);
-          break;
-        case "H":
-          pen = [(s.relative ? cur[0] : 0) + put(s, 0, to[0] - (s.relative ? cur[0] : 0)), cur[1]];
-          break;
-        case "V":
-          pen = [cur[0], (s.relative ? cur[1] : 0) + put(s, 0, to[1] - (s.relative ? cur[1] : 0))];
-          break;
-        case "C":
-          pair(s, 0, T(s.cubic[0]), cur);
-          pair(s, 2, T(s.cubic[1]), cur);
-          pen = pair(s, 4, to, cur);
-          break;
-        case "S":
-          pair(s, 0, T(s.cubic[1]), cur);
-          pen = pair(s, 2, to, cur);
-          break;
-        case "Q":
-          pair(s, 0, T(s.quad), cur);
-          pen = pair(s, 2, to, cur);
-          break;
-        case "A": {
-          const across = Math.abs(s.arc.rotation % 180) === 90; // rx runs vertically
-          put(s, 0, s.arc.rx * Math.abs(across ? sy : sx));
-          put(s, 1, s.arc.ry * Math.abs(across ? sx : sy));
-          if (sx * sy < 0) put(s, 4, 1 - s.arc.sweep); // mirrored: the arc turns the other way
-          pen = pair(s, 5, to, cur);
-          break;
-        }
-        case "Z":
-          pen = subpathStart;
-          break;
-      }
-    }
-    // The subpath after it, if written relative, started from this one's end: keep it in place.
-    const next = segments[b];
-    if (next?.relative && next.upper === "M") pair(next, 0, next.to, pen);
-    return edits;
-  };
+  const transform = (t) => pathEdits(segments, a, b, t);
   return { label, box: box.value(), uniform, subpaths: starts.length, transform };
 }
 
@@ -249,6 +183,148 @@ function basicShape(tag, attr) {
     default:
       return null;
   }
+}
+
+
+/**
+ * Edits that map segments a..b of a path by t (as shapeAt's transform), keeping each command's
+ * letter and form: relative values are rewritten from where the rounded values put the pen.
+ */
+function pathEdits(segments, a, b, t) {
+    t = { ...IDENTITY, ...t };
+    const T = mapper(t);
+    const [sx, sy] = t.scale;
+    const edits = [];
+    // Values are written rounded (3 decimals); relative ones count from where the rounded values
+    // put the pen, so rounding errors don't add up along the path.
+    const put = (s, i, value) => {
+      const text = formatNumber(value);
+      edits.push({ start: s.params[i].start, end: s.params[i].end, value: text });
+      return parseFloat(text);
+    };
+    const pair = (s, i, p, cur) => {
+      const o = s.relative ? cur : [0, 0];
+      return [o[0] + put(s, i, p[0] - o[0]), o[1] + put(s, i + 1, p[1] - o[1])];
+    };
+    let pen = segments[a].from; // outside the range nothing moves
+    let subpathStart = pen;
+    for (let i = a; i < b; i++) {
+      const s = segments[i];
+      const cur = pen;
+      const to = T(s.to);
+      switch (s.upper) {
+        case "M":
+          pen = subpathStart = pair(s, 0, to, cur);
+          break;
+        case "L":
+        case "T":
+          pen = pair(s, 0, to, cur);
+          break;
+        case "H":
+          pen = [(s.relative ? cur[0] : 0) + put(s, 0, to[0] - (s.relative ? cur[0] : 0)), cur[1]];
+          break;
+        case "V":
+          pen = [cur[0], (s.relative ? cur[1] : 0) + put(s, 0, to[1] - (s.relative ? cur[1] : 0))];
+          break;
+        case "C":
+          pair(s, 0, T(s.cubic[0]), cur);
+          pair(s, 2, T(s.cubic[1]), cur);
+          pen = pair(s, 4, to, cur);
+          break;
+        case "S":
+          pair(s, 0, T(s.cubic[1]), cur);
+          pen = pair(s, 2, to, cur);
+          break;
+        case "Q":
+          pair(s, 0, T(s.quad), cur);
+          pen = pair(s, 2, to, cur);
+          break;
+        case "A": {
+          const across = Math.abs(s.arc.rotation % 180) === 90; // rx runs vertically
+          put(s, 0, s.arc.rx * Math.abs(across ? sy : sx));
+          put(s, 1, s.arc.ry * Math.abs(across ? sx : sy));
+          if (sx * sy < 0) put(s, 4, 1 - s.arc.sweep); // mirrored: the arc turns the other way
+          pen = pair(s, 5, to, cur);
+          break;
+        }
+        case "Z":
+          pen = subpathStart;
+          break;
+      }
+    }
+    // The subpath after it, if written relative, started from this one's end: keep it in place.
+    const next = segments[b];
+    if (next?.relative && next.upper === "M") pair(next, 0, next.to, pen);
+    return edits;
+  }
+
+/**
+ * A path's d under the affine matrix m = [a b c d e f] (x' = a·x + c·y + e, y' = b·x + d·y + f).
+ * A scale and translation keeps every command as it's written; a rotation or skew rewrites the
+ * path in absolute commands (H / V become L, S / T become C / Q, arcs get their new radii and
+ * angle). Null if the path data can't be read to the end.
+ */
+export function transformPathData(d, m) {
+  const segments = parsePathData(d);
+  const readTo = segments.at(-1)?.end ?? 0;
+  if (d.slice(readTo).trim()) return null;
+  const [a, b, c, dd, e, f] = m;
+  if (Math.abs(b) < 1e-12 && Math.abs(c) < 1e-12) {
+    return applyEdits(d, pathEdits(segments, 0, segments.length, { scale: [a, dd], origin: [0, 0], translate: [e, f] }), 0).text;
+  }
+  const P = ([x, y]) => [a * x + c * y + e, b * x + dd * y + f];
+  const pt = (p) => P(p).map(formatNumber).join(",");
+  const flip = a * dd - b * c < 0;
+  return segments
+    .map((s) => {
+      switch (s.upper) {
+        case "M":
+          return `M${pt(s.to)}`;
+        case "L":
+        case "H":
+        case "V":
+          return `L${pt(s.to)}`;
+        case "C":
+        case "S":
+          return `C${pt(s.cubic[0])},${pt(s.cubic[1])},${pt(s.to)}`;
+        case "Q":
+        case "T":
+          return `Q${pt(s.quad)},${pt(s.to)}`;
+        case "A": {
+          const { rx, ry, rotation, large, sweep } = s.arc;
+          const [rxN, ryN, angle] = transformEllipse(m, rx, ry, rotation);
+          return `A${[rxN, ryN, angle].map(formatNumber).join(",")},${large},${flip ? 1 - sweep : sweep},${pt(s.to)}`;
+        }
+        default:
+          return "Z";
+      }
+    })
+    .join("");
+}
+
+/**
+ * An ellipse (radii rx, ry, turned by rotation degrees) under m: its new radii and rotation.
+ * The ellipse is A·(cos t, sin t) with A = M·R(rotation)·diag(rx, ry); a 2×2 SVD of A,
+ * A = R(φ)·diag(sx, sy)·R(θ), gives the new axes.
+ */
+function transformEllipse([a, b, c, d], rx, ry, rotation) {
+  const r = (rotation * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(r), Math.sin(r)];
+  // A = M · R · D, row-major [[p, q], [u, v]].
+  const p = (a * cos + c * sin) * rx;
+  const q = (-a * sin + c * cos) * ry;
+  const u = (b * cos + d * sin) * rx;
+  const v = (-b * sin + d * cos) * ry;
+  const E = (p + v) / 2;
+  const F = (p - v) / 2;
+  const G = (u + q) / 2;
+  const H = (u - q) / 2;
+  const Q = Math.hypot(E, H);
+  const R = Math.hypot(F, G);
+  const phi = (Math.atan2(H, E) + Math.atan2(G, F)) / 2;
+  let angle = ((phi * 180) / Math.PI) % 360;
+  if (angle < 0) angle += 360;
+  return [Q + R, Math.abs(Q - R), Math.abs(Q - R) < 1e-9 ? 0 : angle];
 }
 
 const IDENTITY = { scale: [1, 1], origin: [0, 0], translate: [0, 0] };

@@ -4,6 +4,7 @@
 
 import { formatAttributes, parseSvgMarkup, serialize } from "./clean-svg.js";
 import { formatNumber, parsePathData } from "./svg-source.js";
+import { parseTransform } from "./bake-transforms.js";
 
 const SIZE = 24;
 const KEYLINE = 20; // content without a viewBox is fitted inside the 2px keyline
@@ -169,54 +170,6 @@ function contentBox(text) {
   } finally {
     holder.remove();
   }
-}
-
-/** A transform list as one matrix [a b c d e f]. */
-function parseTransform(list) {
-  let m = [1, 0, 0, 1, 0, 0];
-  const multiply = (p, q) => [
-    p[0] * q[0] + p[2] * q[1],
-    p[1] * q[0] + p[3] * q[1],
-    p[0] * q[2] + p[2] * q[3],
-    p[1] * q[2] + p[3] * q[3],
-    p[0] * q[4] + p[2] * q[5] + p[4],
-    p[1] * q[4] + p[3] * q[5] + p[5],
-  ];
-  const rad = (deg) => (deg * Math.PI) / 180;
-  const fns = [...list.matchAll(/(\w+)\s*\(([^)]*)\)/g)];
-  if (!fns.length && list.trim()) throw new Error("unreadable transform");
-  for (const [, name, args] of fns) {
-    const v = args.trim().split(/[\s,]+/).filter(Boolean).map(Number);
-    let t;
-    switch (name) {
-      case "matrix":
-        t = v;
-        break;
-      case "translate":
-        t = [1, 0, 0, 1, v[0] ?? 0, v[1] ?? 0];
-        break;
-      case "scale":
-        t = [v[0], 0, 0, v[1] ?? v[0], 0, 0];
-        break;
-      case "rotate": {
-        const [cos, sin] = [Math.cos(rad(v[0])), Math.sin(rad(v[0]))];
-        const [cx, cy] = [v[1] ?? 0, v[2] ?? 0];
-        t = [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy];
-        break;
-      }
-      case "skewX":
-        t = [1, 0, Math.tan(rad(v[0])), 1, 0, 0];
-        break;
-      case "skewY":
-        t = [1, Math.tan(rad(v[0])), 0, 1, 0, 0];
-        break;
-      default:
-        throw new Error(`unknown transform ${name}`);
-    }
-    if (t.length !== 6 || t.some((n) => !Number.isFinite(n))) throw new Error("unreadable transform");
-    m = multiply(m, t);
-  }
-  return m;
 }
 
 const precise = (n) => String(Math.round(n * 1e6) / 1e6 + 0);

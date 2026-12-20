@@ -77,9 +77,9 @@ async function waitFor(url, what, tries = 100) {
 }
 
 /** Start a server and wait for it; if it doesn't come up, stop it (so the test run can end) and say why. */
-async function serve(server, url, what) {
+async function serve(server, url, what, tries = 100) {
   try {
-    await waitFor(url, what);
+    await waitFor(url, what, tries);
   } catch (err) {
     server.stop();
     throw new Error(`${err.message}\n--- its output ---\n${server.log().slice(-2000)}`);
@@ -134,7 +134,8 @@ export async function startChrome() {
     ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",
   ]);
-  await serve(browser, `http://127.0.0.1:${port}/json/version`, "Chrome");
+  // Up to 30 s: on a busy CI runner Chrome can take well over 10.
+  await serve(browser, `http://127.0.0.1:${port}/json/version`, "Chrome", 300);
   return {
     port,
     newPage: (options) => openPage(port, options),

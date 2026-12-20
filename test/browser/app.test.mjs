@@ -227,6 +227,58 @@ describe("clean up, round and paste", { skip }, () => {
     await done();
   });
 
+  it("Clean up applies transforms to the coordinates without changing the drawing", async () => {
+    const { page, editor, done } = await app();
+    const ROOT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">`;
+    // Rotations, moves and mirrors only (no scaling), so the strokes look the same afterwards.
+    const transformed = ROOT + [
+      `<g transform="translate(1 1)"><g transform="rotate(30 10 10)"><rect x="4" y="4" width="8" height="5" rx="1.5"/><line x1="4" y1="12" x2="12" y2="12"/></g></g>`,
+      `<path transform="rotate(90 12 12)" d="M15,3l3,3-3,3m3-3h-6a3,2 0 0 0-3,2"/>`,
+      `<circle transform="scale(-1 1) translate(-24 0)" cx="6" cy="18" r="2.5"/>`,
+      `<ellipse transform="rotate(45 18 18)" cx="18" cy="18" rx="3" ry="1.5"/>`,
+      `<polyline transform="matrix(0 -1 1 0 0 24)" points="2,2 4,6 6,2"/>`,
+    ].join("") + "</svg>";
+    const kept = ROOT + `<defs><circle id="d" cx="0" cy="0" r="2"/></defs><use href="#d" transform="translate(5 5)"/>` +
+      `<g transform="rotate(10)"><path d="M2,2h4"/><use href="#d" x="9" y="9"/></g><path transform="scale(2" d="M1,1h2"/></svg>`;
+
+    const results = await page.js(`(async () => {
+      const { cleanSvg } = await import('/src/clean-svg.js');
+      const raster = (svgText) => new Promise((res) => {
+        const t = svgText.replace('<svg', '<svg width="240" height="240"');
+        const img = new Image(); img.onload = () => { const c = Object.assign(document.createElement('canvas'), { width: 240, height: 240 }); const g = c.getContext('2d'); g.drawImage(img, 0, 0); res(g.getImageData(0, 0, 240, 240).data); };
+        img.src = 'data:image/svg+xml,' + encodeURIComponent(t);
+      });
+      const input = ${JSON.stringify(transformed)};
+      const cleaned = cleanSvg(input);
+      const [a, b] = [await raster(input), await raster(cleaned.svg)];
+      let diff = 0, ink = 0;
+      for (let i = 3; i < a.length; i += 4) { if (a[i] > 40 || b[i] > 40) ink++; if (Math.abs(a[i] - b[i]) > 64) diff++; }
+      return { cleaned, diff: diff / ink, kept: cleanSvg(${JSON.stringify(kept)}) };
+    })()`);
+    const { svg, notes } = results.cleaned;
+    assert.doesNotMatch(svg, /transform|<g/, svg);
+    assert.match(svg, /<path d="M/, "the rotated rect and ellipse become paths");
+    assert.match(svg, /<circle cx="18" cy="18" r="2.5"/, "a mirrored circle stays a circle");
+    assert.deepEqual(notes, ["Applied 6 transforms to the coordinates."]);
+    assert.ok(results.diff < 0.005, `${(results.diff * 100).toFixed(2)}% of the drawing differs:\n${svg}`);
+
+    const keptSvg = results.kept.svg;
+    assert.match(keptSvg, /<use href="#d" transform="translate\(5 5\)"/, "a <use> keeps its transform");
+    assert.match(keptSvg, /<g transform="rotate\(10\)">/, "so does a group with a <use> in it");
+    assert.match(keptSvg, /<circle id="d" cx="0" cy="0" r="2"/, "what a <use> draws stays as it is");
+    assert.match(keptSvg, /transform="scale\(2"/, "an unreadable transform stays");
+    assert.deepEqual(results.kept.notes, ["Kept 3 transforms that couldn't be applied to the coordinates."]);
+
+    // In the editor: the checker offers Clean up for a transformed shape, and it clears the finding.
+    await editor.open("bell");
+    await editor.setCode(ROOT + `<path transform="translate(2 0)" d="M4,4h6"/></svg>`);
+    assert.match(await page.js(`document.querySelector('.check-list').textContent`), /is transformed[^]*Clean up/);
+    await editor.action("cleanUp");
+    assert.match(await editor.code(), /<path d="M6,4h6"\/>/);
+    assert.match(await editor.status(), /Applied a transform to the coordinates/);
+    await done();
+  });
+
   it("Round rounds to the chosen precision, remembers it, and ⌘Z undoes it", async () => {
     const { page, editor, done } = await app();
     await editor.open("bell");

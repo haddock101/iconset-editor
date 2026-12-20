@@ -164,7 +164,8 @@ shows just those (**Needs work**, **Errors**). The checks ([src/check-svg.js](sr
 - warnings: drawing outside the 2px keyline (measured along curves and arcs, pointing at the
   command that reaches out), a corner of straight lines just off the 0.5 grid (within 0.05: 11.98
   for 12; points placed well off it and curve points are left alone), commands that go nowhere,
-  numbers with more than 3 decimals (**Round** fixes them), and root attributes, paint, styles or
+  numbers with more than 3 decimals (**Round** fixes them), transformed shapes (their points
+  can't be checked; Clean up applies the transform), and root attributes, paint, styles or
   elements that Clean up would fix or remove. Dots (a subpath under 0.1, like `M12,17h.01`) are
   drawn on purpose and not flagged.
 
@@ -176,7 +177,8 @@ draws nothing, **Remove** drops path data that isn't drawn anyway, **Round** rou
 canvas findings get **Scale to N%** (or **Move in**, when the drawing fits but sits off to a side):
 the whole icon, every shape, is scaled evenly around the drawing's center to 20 at its largest
 and moved inside 2–22, written into the coordinates as Move & scale does; not offered when
-something in the icon can't be moved (a transform, `<use>`, text). **Fix all** applies all of them
+something in the icon can't be moved (a transform, `<use>`, text); Fix all runs Clean up first,
+which applies transforms where it can. **Fix all** applies all of them
 except Fit, deletions first and scaling last, as one undo step. Apart from snaps (at most 0.05) and
 scaling to fit, none of them change the drawing. With another viewBox than 0 0 24 24 the keyline,
 canvas and grid aren't checked until Fit has put it in the set's units.
@@ -194,8 +196,14 @@ grid updates in place. **Duplicate** saves what's in the editor as a new icon (s
 `<name>-copy`; any unsaved edits go into the copy, the original stays unchanged) and switches to
 it. **Clean up** normalizes SVG pasted from a drawing app to the set's conventions: the
 standard root attributes (`stroke="currentColor"`, stroke width 1, round caps and joins), no inline
-styles, hard-coded colors or stroke settings on the shapes, no editor metadata. Geometry and
-transforms are left alone. A whole SVG **pasted** into the editor whose viewBox isn't
+styles, hard-coded colors or stroke settings on the shapes, no editor metadata. Transforms are
+applied to the coordinates ([src/bake-transforms.js](src/bake-transforms.js)): a group passes its
+transform on to what's inside, paths, lines and polylines are rewritten point by point, and a
+circle, ellipse or rect stays one while it can (a circle under a rotation or mirror, an ellipse or
+rect under moves and scales along the axes) and otherwise becomes a path. A transform that scales
+leaves the strokes at the set's width rather than scaled. Transforms stay where they can't be
+applied: on `<use>`, text or images, on what a `<use>` draws, on shapes with a clip path, mask,
+filter or gradient, and on a group with any of those inside. Other geometry is left alone. A whole SVG **pasted** into the editor whose viewBox isn't
 `0 0 24 24` is scaled (uniformly, centered) to fill the 24×24 grid. The scale is written into the
 coordinates, not added as a transform, so stroke widths scale with it and stay consistent; one with
 no viewBox or size is fitted to its drawing, inside the keyline. ⌘Z undoes the resize. Under `npm run dev`, review and commit the changes with git as usual.

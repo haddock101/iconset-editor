@@ -1,3 +1,5 @@
+import { bakeTransforms } from "./bake-transforms.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 export const SET_VIEWBOX = "0 0 24 24";
 
@@ -73,7 +75,8 @@ export function parseSafeSvg(text) {
  * Normalize an SVG, e.g. one exported from Illustrator/Affinity/Inkscape, to the set's conventions:
  * the standard root attributes (stroke="currentColor", stroke-width 1, round caps/joins), no inline
  * styles or hard-coded paint on the shapes, no editor metadata, consistent formatting.
- * Geometry and transforms are kept as they are.
+ * Transforms are applied to the coordinates where that can be done (see bake-transforms.js);
+ * other geometry is kept as it is.
  *
  * Returns `{ svg, notes }` with the cleaned markup, or `{ error }` if it doesn't parse.
  */
@@ -88,6 +91,14 @@ export function cleanSvg(text) {
 
   const referenced = referencedIds(root);
   for (const child of [...root.children]) cleanElement(child, referenced);
+
+  const baked = bakeTransforms(root, referenced);
+  if (baked.applied) {
+    notes.push(`Applied ${baked.applied === 1 ? "a transform" : `${baked.applied} transforms`} to the coordinates.`);
+    if (baked.scaled) notes.push("A transform scaled its shapes: their strokes now draw at the set's width.");
+    unwrapGroups(root);
+  }
+  if (baked.kept) notes.push(`Kept ${baked.kept === 1 ? "a transform" : `${baked.kept} transforms`} that couldn't be applied to the coordinates.`);
 
   const rootAttributes = ROOT_ATTRIBUTES.map(([name, value]) => [name, name === "viewBox" ? viewBox : value]);
   const body = [...root.children].map((child) => serialize(child, "  ")).join("\n");
@@ -107,6 +118,12 @@ function cleanElement(el, referenced) {
   for (const child of [...el.children]) cleanElement(child, referenced);
 
   // A group that no longer does anything (no transform etc. left) is just nesting: unwrap it.
+  if (el.localName === "g" && !el.attributes.length) el.replaceWith(...el.children);
+}
+
+/** Groups that do nothing (their transform applied to what's inside) are just nesting: unwrap them. */
+function unwrapGroups(el) {
+  for (const child of [...el.children]) unwrapGroups(child);
   if (el.localName === "g" && !el.attributes.length) el.replaceWith(...el.children);
 }
 

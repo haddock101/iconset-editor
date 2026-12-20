@@ -99,7 +99,8 @@ export function checkSvg(text) {
     seen.set(signature, lineOf(text, tag.start));
 
     if (tag.transformed) {
-      add("warning", "transform", `${label} is transformed, so its points can't be checked; the set writes coordinates directly.`, tag.start, tag.end);
+      const message = `${label} is transformed, so its points can't be checked; the set writes coordinates directly. Clean up applies the transform to them.`;
+      add("warning", "transform", message, tag.start, tag.end, CLEAN_UP);
       continue;
     }
     const shape = shapeGeometry(text, tag, add, remove);
