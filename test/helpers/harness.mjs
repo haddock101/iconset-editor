@@ -62,15 +62,28 @@ function start(command, args, options) {
 }
 
 async function waitFor(url, what, tries = 100) {
+  let last = "no answer";
   for (let i = 0; i < tries; i++) {
     try {
-      if ((await fetch(url)).ok) return;
+      const res = await fetch(url);
+      if (res.ok) return;
+      last = `HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`;
     } catch {
       // not up yet
     }
     await sleep(100);
   }
-  throw new Error(`${what} did not start (${url})`);
+  throw new Error(`${what} did not start (${url}; last: ${last})`);
+}
+
+/** Start a server and wait for it; if it doesn't come up, stop it (so the test run can end) and say why. */
+async function serve(server, url, what) {
+  try {
+    await waitFor(url, what);
+  } catch (err) {
+    server.stop();
+    throw new Error(`${err.message}\n--- its output ---\n${server.log().slice(-2000)}`);
+  }
 }
 
 /** A copy of the app's sources in a temp folder, sharing node_modules. */
@@ -91,7 +104,7 @@ export async function startVite(dir, env = {}) {
     env: { ...process.env, ...env },
   });
   const url = `http://127.0.0.1:${port}/`;
-  await waitFor(url, `Vite (${server.log()})`);
+  await serve(server, url, "Vite");
   return { ...server, url };
 }
 
@@ -102,7 +115,7 @@ export async function startApi(env) {
     env: { ...process.env, ...env },
   });
   const url = `http://127.0.0.1:${port}`;
-  await waitFor(`${url}/`, "PHP API");
+  await serve(server, `${url}/`, "PHP API");
   return { ...server, url };
 }
 
@@ -121,7 +134,7 @@ export async function startChrome() {
     ...(process.env.CI ? ["--no-sandbox"] : []),
     "about:blank",
   ]);
-  await waitFor(`http://127.0.0.1:${port}/json/version`, "Chrome");
+  await serve(browser, `http://127.0.0.1:${port}/json/version`, "Chrome");
   return {
     port,
     newPage: (options) => openPage(port, options),

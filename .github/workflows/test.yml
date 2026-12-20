@@ -30,7 +30,10 @@ jobs:
           coverage: none
 
       - name: Start MySQL
-        run: sudo systemctl start mysql.service
+        run: |
+          sudo systemctl start mysql.service
+          mysql -h 127.0.0.1 -u root -proot -e "SELECT VERSION()"
+          php -r 'new PDO("mysql:host=127.0.0.1;port=3306", "root", "root"); echo "PHP connects to MySQL\n";'
 
       - run: npm ci
 
