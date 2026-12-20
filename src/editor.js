@@ -7,6 +7,7 @@ import { askText, plainInput } from "./ask.js";
 import { createUndo } from "./undo.js";
 import { NAME } from "./store.js";
 import { checkSvg, fixAll, summarize } from "./check-svg.js";
+import { createCompare } from "./compare.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
 const NEW_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
@@ -44,6 +45,7 @@ export function createEditor(dialog, { store }) {
   const history = $(".history");
   const historyList = $(".history-list");
   const nodePanel = $(".node-props");
+  const compare = createCompare({ layer: $(".editor-compare"), root: $(".compare"), store, getSaved: () => saved });
   const checkList = $(".check-list");
   const checkSummary = $(".check-summary");
   const fixAllButton = $('[data-action="fixAll"]');
@@ -82,6 +84,7 @@ export function createEditor(dialog, { store }) {
     dialog.classList.toggle("has-error", !isValid());
     updateStatus();
     props.update();
+    compare.refresh();
     updateCheck();
   }
 
@@ -303,6 +306,16 @@ export function createEditor(dialog, { store }) {
           );
         });
         item.append(button);
+        if (revision.svg) {
+          const compareButton = Object.assign(document.createElement("button"), {
+            type: "button",
+            className: "button history-compare",
+            textContent: "Compare",
+            title: `Show revision ${revision.id} faintly behind the icon`,
+          });
+          compareButton.addEventListener("click", () => compare.set({ kind: "revision", id: revision.id, svg: revision.svg }));
+          item.append(compareButton);
+        }
         return item;
       }),
     );
@@ -453,6 +466,7 @@ export function createEditor(dialog, { store }) {
     code.value = saved;
     code.setSelectionRange(0, 0);
     undo.reset();
+    compare.reset();
     showHistory(false);
     applyPermissions();
     render();

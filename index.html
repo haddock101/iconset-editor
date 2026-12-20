@@ -126,8 +126,18 @@
         <div class="editor-preview">
           <div class="editor-canvas">
             <div class="editor-grid"></div>
+            <div class="editor-compare" aria-hidden="true"></div>
             <div class="editor-render"></div>
             <svg class="editor-handles" aria-hidden="true"></svg>
+            <div class="compare">
+              <button type="button" class="button compare-toggle" aria-haspopup="true" aria-expanded="false" title="Show another icon, the saved version or a revision faintly behind this one">Compare</button>
+              <div class="compare-menu" hidden>
+                <button type="button" class="button compare-saved" title="The icon as it was saved, to see what your changes did">Saved version</button>
+                <input type="text" class="compare-name" list="compare-names" placeholder="Icon name" aria-label="Icon to compare with" />
+                <datalist id="compare-names"></datalist>
+                <button type="button" class="button compare-off">Off</button>
+              </div>
+            </div>
             <button type="button" class="button box-toggle" aria-pressed="false" title="Move and scale the shape, or the subpath, under the cursor" hidden>Move &amp; scale</button>
           </div>
           <div class="editor-sizes" aria-label="Actual sizes"></div>

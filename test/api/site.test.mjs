@@ -280,6 +280,10 @@ describe("site in the browser", { skip }, () => {
 
   it("loads an old revision from History and saves it as current", async () => {
     await page.waitFor(`document.querySelectorAll('.history-item').length === 4`);
+    // Compare: revision 1 drawn faintly behind the current one.
+    await page.js(`document.querySelector('.history-item[data-revision="1"]').parentElement.querySelector('.history-compare').click()`);
+    assert.equal(await page.js(`document.querySelector('.compare-toggle').textContent`), "vs #1");
+    assert.equal(await page.js(`document.querySelectorAll('.editor-compare svg').length`), 1);
     await page.js(`document.querySelector('.history-item[data-revision="1"]').click()`);
     assert.equal(await editor.status(), "Loaded revision 1. Save to make it current.");
     assert.equal(await page.js(`document.querySelector('.history-item[data-revision="1"]').classList.contains('is-loaded')`), true);

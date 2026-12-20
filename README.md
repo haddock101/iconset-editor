@@ -33,7 +33,7 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
 - [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
   zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
   (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
-  undo, the checker's badges, list and fixes, move & scale, and the phone layout.
+  undo, the checker's badges, list and fixes, move & scale, compare, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
   history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
 
@@ -142,6 +142,11 @@ up with the keyline. Everything is written into the coordinates, never as a `tra
 widths stay 1, relative commands are rewritten from the rounded points (no drift along the path),
 arc radii scale and a flipped arc turns the other way. A whole drag, or typing in one field, is one
 undo step.
+
+**Compare** (the button in the preview's other corner) draws another icon, picked by name, or the
+**Saved version** faintly behind the one being edited, in blue: to line related icons up (android
+and android-alt) or see what an edit, a Fix all or a Scale to fit changed. In History each revision
+has a **Compare** button too. It turns off when another icon is opened.
 
 **Undo / Redo** (↶ ↷ in the editor's header, ⌘Z / ⇧⌘Z, Ctrl+Z / Ctrl+Y) cover everything: typing in
 the markup and every node property edit. Each edit is one step: a whole handle drag, typing in one

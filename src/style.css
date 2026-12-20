@@ -1557,3 +1557,96 @@ html:has(.editor[open]) {
 :root.dark .box-handle {
   fill: #333;
 }
+
+/* ---------- Compare ---------- */
+
+:root {
+  --compare-color: #389ac3;
+}
+
+.editor-compare,
+.editor-compare svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.editor-compare {
+  color: var(--compare-color);
+  opacity: 0.55;
+}
+
+/* In the preview's top left corner, opposite Move & scale. */
+.compare {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+}
+
+.compare-toggle {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.7rem;
+}
+
+.compare-toggle.is-on {
+  background: var(--compare-color);
+  color: #fff;
+}
+
+.compare-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  gap: calc(var(--gap) / 2);
+  width: 12rem;
+  padding: calc(var(--gap) / 2);
+  border-radius: 7px;
+  background: var(--bg);
+  box-shadow: var(--raised-shadow);
+}
+
+.compare-menu[hidden] {
+  display: none;
+}
+
+.compare-menu .button {
+  font-size: 0.75rem;
+}
+
+.compare-name {
+  padding: calc(var(--gap) / 2);
+  border: 0;
+  border-radius: 5px;
+  background: var(--card-bg);
+  box-shadow: var(--inset-shadow);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+@media (pointer: coarse) {
+  .compare-name {
+    font-size: 16px; /* iOS zooms into smaller fields */
+  }
+}
+
+.history-list li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--gap) / 2);
+}
+
+.history-list .history-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-compare {
+  flex-shrink: 0;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.7rem;
+}

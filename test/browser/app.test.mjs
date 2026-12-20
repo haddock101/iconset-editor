@@ -535,6 +535,49 @@ describe("move and scale", { skip }, () => {
   });
 });
 
+describe("compare", { skip }, () => {
+  it("draws another icon, or the saved version, faintly behind the one being edited", async () => {
+    const { page, editor, done } = await app();
+    await editor.open("android");
+    const state = () => page.js(`[document.querySelector('.compare-toggle').textContent, document.querySelector('.editor-compare').innerHTML.includes('<svg')]`);
+    assert.deepEqual(await state(), ["Compare", false]);
+
+    // Another icon, by name (typed in a plain field: no capitals or corrections).
+    await page.click(".compare-toggle");
+    assert.equal(await page.js(`document.activeElement.className`), "compare-name");
+    assert.deepEqual(await page.js(`(() => { const i = document.querySelector('.compare-name'); return [i.getAttribute('autocapitalize'), i.spellcheck, document.querySelectorAll('#compare-names option').length > 100]; })()`), ["off", false, true]);
+    await page.js(`(() => { const i = document.querySelector('.compare-name'); i.value = 'android-alt'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.deepEqual(await state(), ["vs android-alt", true]);
+    const altSvg = readFileSync(join(copy.dir, "src/icons/android-alt.svg"), "utf8");
+    assert.equal(await page.js(`document.querySelectorAll('.editor-compare svg *').length`), (altSvg.match(/<(path|line|circle|rect|polyline|polygon|ellipse)\b/g) ?? []).length);
+
+    // Escape closes the menu, not the editor.
+    await page.key("Escape", { code: "Escape", keyCode: 27 });
+    assert.equal(await page.js(`document.querySelector('.compare-menu').hidden`), true);
+    assert.equal(await editor.isOpen(), true);
+
+    // The saved version: what an edit changed.
+    await page.click(".compare-toggle");
+    await page.click(".compare-saved");
+    assert.deepEqual(await state(), ["vs saved", true]);
+    const saved = await page.js(`document.querySelector('.editor-compare').innerHTML`);
+    await editor.setCode((await editor.code()).replace('r="0.15"', 'r="2"'));
+    assert.equal(await page.js(`document.querySelector('.editor-compare').innerHTML`), saved, "the saved version stays as saved");
+
+    // Off; and another icon opens without it.
+    await page.click(".compare-toggle");
+    await page.click(".compare-off");
+    assert.deepEqual(await state(), ["Compare", false]);
+    await page.click(".compare-toggle");
+    await page.click(".compare-saved");
+    page.answers.push(true); // discard the edit when closing
+    await editor.close();
+    await editor.open("bell");
+    assert.deepEqual(await state(), ["Compare", false]);
+    await done();
+  });
+});
+
 describe("undo", { skip }, () => {
   const CMD = 4; // ⌘ (Meta) in DevTools modifiers
   const SHIFT = 8;
