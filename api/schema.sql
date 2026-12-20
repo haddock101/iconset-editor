@@ -67,3 +67,15 @@ CREATE TABLE IF NOT EXISTS icons (
     PRIMARY KEY (name),
     CONSTRAINT fk_icon_revision FOREIGN KEY (revision_id) REFERENCES icon_revisions (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Each icon's tags (search words), as a JSON list. Kept apart from the revisions: changing tags
+-- doesn't make a new version of the drawing. Follows the icon on rename; stays on delete, so
+-- bringing an icon back brings its tags. No row: the bundled src/tags.json applies.
+CREATE TABLE IF NOT EXISTS icon_tags (
+    icon       VARCHAR(64)  NOT NULL,
+    tags       TEXT         NOT NULL,
+    user_id    INT UNSIGNED NULL,
+    updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (icon),
+    CONSTRAINT fk_tags_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

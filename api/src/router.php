@@ -16,11 +16,12 @@ function apiIndex(): array {
         'auth' => 'POST /auth/login returns a token. Send it as "Authorization: Bearer <token>". Only emails in EDITOR_EMAILS can register.',
         'endpoints' => [
             'GET /icons (public)',
-            'POST /icons {name, svg, note?}',
+            'POST /icons {name, svg, note?, tags?}',
             'PUT /icons/{name} {svg, base_revision, note?}',
             'DELETE /icons/{name} {base_revision}',
             'GET /icons/{name}/revisions',
             'POST /icons/{name}/rename {to}',
+            'PUT /icons/{name}/tags {tags}',
             'POST /icons/import {icons: [{name, svg}]}',
             'POST /auth/register {email, password}',
             'POST /auth/login {email, password}',

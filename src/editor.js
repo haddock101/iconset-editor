@@ -8,6 +8,7 @@ import { createUndo } from "./undo.js";
 import { NAME } from "./store.js";
 import { checkSvg, fixAll, summarize } from "./check-svg.js";
 import { createCompare } from "./compare.js";
+import { formatTags, parseTags, sameTags, tagsProblem } from "./tags.js";
 
 const PREVIEW_SIZES = [16, 24, 32, 48];
 const NEW_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
@@ -34,6 +35,14 @@ export function createEditor(dialog, { store }) {
     undo,
   });
   plainInput(code);
+  const tagsInput = plainInput($(".editor-tags-input"));
+  tagsInput.addEventListener("input", () => updateStatus());
+  tagsInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save();
+    }
+  });
   const sizes = $(".editor-sizes");
   const error = $(".editor-error");
   const status = $(".editor-status");
@@ -58,10 +67,12 @@ export function createEditor(dialog, { store }) {
 
   let name = "";
   let saved = ""; // markup as last saved
+  let savedTags = []; // tags as last saved
   let isNew = false; // not saved anywhere yet
   let can = store.can();
 
-  const isDirty = () => code.value !== saved;
+  const tagsChanged = () => !sameTags(parseTags(tagsInput.value), savedTags);
+  const isDirty = () => code.value !== saved || tagsChanged();
   const isValid = () => !error.textContent;
 
   function render() {
@@ -180,6 +191,7 @@ export function createEditor(dialog, { store }) {
     const before = JSON.stringify(can);
     can = store.can();
     saveButton.hidden = !can.edit;
+    tagsInput.readOnly = !can.edit;
     duplicateButton.hidden = !can.edit;
     deleteButton.hidden = !can.delete || isNew;
     renameButton.hidden = !can.edit || isNew;
@@ -192,16 +204,32 @@ export function createEditor(dialog, { store }) {
     return store.mode === "files" ? `Saved to src/icons/${name}.svg` : `Saved as revision ${icon.revision}`;
   }
 
+  /** Save the markup and/or the tags, whichever changed (a new icon: both). */
   async function save(base) {
     if (!can.edit || saveButton.disabled) return;
-    saveButton.disabled = true;
     const svg = code.value;
+    const tags = parseTags(tagsInput.value);
+    const problem = tagsProblem(tags);
+    if (problem) return updateStatus(problem);
+    saveButton.disabled = true;
     try {
-      const icon = isNew ? await store.create(name, svg) : await store.save(name, svg, base);
+      const messages = [];
+      if (isNew) {
+        messages.push(savedMessage(await store.create(name, svg, tags)));
+      } else {
+        if (svg !== saved) messages.push(savedMessage(await store.save(name, svg, base)));
+        saved = svg;
+        if (!sameTags(tags, savedTags)) {
+          await store.setTags(name, tags);
+          messages.push(store.mode === "files" ? "Tags saved to src/tags.json" : "Tags saved");
+        }
+      }
       saved = svg;
+      savedTags = tags;
+      tagsInput.value = formatTags(tags);
       isNew = false;
       applyPermissions();
-      updateStatus(savedMessage(icon));
+      updateStatus(messages.join(". "));
       if (!history.hidden) loadHistory();
     } catch (err) {
       if (err.status === 409 && err.data?.current) return resolveConflict(err.data.current);
@@ -324,6 +352,8 @@ export function createEditor(dialog, { store }) {
   /** Save what's in the editor as a new icon, then keep editing the new one. */
   async function duplicate() {
     if (!can.edit || duplicateButton.disabled) return;
+    const problem = tagsProblem(parseTags(tagsInput.value));
+    if (problem) return updateStatus(problem);
     const note = isDirty() ? `\n\nYour unsaved edits go into the copy; “${name}” itself stays unchanged.` : "";
     const input = await askText({
       title: `Duplicate “${name}”`,
@@ -338,12 +368,13 @@ export function createEditor(dialog, { store }) {
     if (exists(newName)) return updateStatus(`An icon named “${newName}” already exists.`);
     let icon;
     try {
-      icon = await store.create(newName, code.value);
+      icon = await store.create(newName, code.value, parseTags(tagsInput.value));
     } catch (err) {
       return updateStatus(`Duplicate failed: ${err.message}`);
     }
     name = newName;
     saved = code.value;
+    savedTags = parseTags(tagsInput.value);
     nameEl.textContent = name;
     showHistory(false);
     applyPermissions();
@@ -374,6 +405,8 @@ export function createEditor(dialog, { store }) {
     redo: () => undo.redo(),
     revert() {
       replaceCode(saved);
+      tagsInput.value = formatTags(savedTags);
+      updateStatus();
     },
     round() {
       const decimals = Number(roundDecimals.value);
@@ -458,9 +491,11 @@ export function createEditor(dialog, { store }) {
     render();
   }
 
-  function show(iconName, svg, asNew) {
+  function show(iconName, svg, asNew, tags = []) {
     name = iconName;
     saved = svg;
+    savedTags = tags;
+    tagsInput.value = formatTags(tags);
     isNew = asNew;
     nameEl.textContent = name;
     code.value = saved;
@@ -484,7 +519,7 @@ export function createEditor(dialog, { store }) {
 
   return {
     open(icon) {
-      show(icon.name, icon.svg, false);
+      show(icon.name, icon.svg, false, icon.tags ?? []);
     },
 
     /** Ask for a name, then open a starter icon that Save creates. */

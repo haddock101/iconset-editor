@@ -3,11 +3,12 @@
 // Icons and their revisions.
 //
 //   GET    /icons                      the current set, and the names of deleted icons (public)
-//   POST   /icons {name, svg, note?}   a new icon (or bring back a deleted one)
+//   POST   /icons {name, svg, note?, tags?}   a new icon (or bring back a deleted one)
 //   PUT    /icons/{name} {svg, base_revision, note?}   save a new version
 //   DELETE /icons/{name} {base_revision}               delete (a revision without svg)
 //   GET    /icons/{name}/revisions     every version, newest first
-//   POST   /icons/{name}/rename {to}   rename, taking the whole history along
+//   POST   /icons/{name}/rename {to}   rename, taking the whole history (and the tags) along
+//   PUT    /icons/{name}/tags {tags}   replace its tags (search words)
 //   POST   /icons/import {icons: [{name, svg}]}        add icons that the database has never had
 //
 // Everything but GET /icons needs a signed-in editor. Revisions are only ever added, never
@@ -18,6 +19,46 @@
 const ICON_NAME = '/^[a-z0-9][a-z0-9-]{0,63}$/';
 const MAX_SVG_BYTES = 100000;
 const MAX_IMPORT = 2000;
+const MAX_TAGS = 30;
+const MAX_TAG_LENGTH = 40;
+
+// Tags: words or short phrases to find the icon by. Lowercased, spaces collapsed, no duplicates;
+// letters (any script), digits, spaces and hyphens. The same rules as normalizeTags in src/tags.js.
+function tagsField($value): array {
+    if (!is_array($value) || !array_is_list($value)) {
+        fail(400, 'tags must be a list of strings');
+    }
+    $tags = [];
+    foreach ($value as $tag) {
+        if (!is_string($tag)) {
+            fail(400, 'tags must be a list of strings');
+        }
+        $tag = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $tag)));
+        if ($tag === '') {
+            continue;
+        }
+        if (mb_strlen($tag) > MAX_TAG_LENGTH || !preg_match('/^[\p{L}\p{N}][\p{L}\p{N} -]*$/u', $tag)) {
+            fail(400, "\"$tag\" isn't a tag: letters, digits, spaces and hyphens, at most " . MAX_TAG_LENGTH);
+        }
+        $tags[$tag] = true;
+    }
+    if (count($tags) > MAX_TAGS) {
+        fail(400, 'at most ' . MAX_TAGS . ' tags');
+    }
+    return array_keys($tags);
+}
+
+function setTags(PDO $pdo, string $name, array $tags, int $userId): void {
+    $pdo->prepare(
+        'INSERT INTO icon_tags (icon, tags, user_id, updated_at) VALUES (?, ?, ?, NOW())
+         ON DUPLICATE KEY UPDATE tags = VALUES(tags), user_id = VALUES(user_id), updated_at = NOW()'
+    )->execute([$name, json_encode($tags, JSON_UNESCAPED_UNICODE), $userId]);
+}
+
+// The icon columns every answer needs: its current revision's markup, and its tags (NULL when
+// the database has none for it).
+const ICON_SELECT = 'SELECT i.name, i.revision_id, i.deleted, i.updated_at, r.svg, t.tags FROM icons i
+     JOIN icon_revisions r ON r.id = i.revision_id LEFT JOIN icon_tags t ON t.icon = i.name';
 
 function iconName(?string $value): string {
     if (!is_string($value) || !preg_match(ICON_NAME, $value)) {
@@ -56,15 +97,13 @@ function formatIcon(array $row): array {
         'svg' => $row['svg'],
         'revision' => (int) $row['revision_id'],
         'updated_at' => iso($row['updated_at']),
+        'tags' => $row['tags'] === null ? null : json_decode($row['tags'], true),
     ];
 }
 
 // The icon row with its current revision, locked for the rest of the transaction
 function lockIcon(PDO $pdo, string $name): ?array {
-    $stmt = $pdo->prepare(
-        'SELECT i.name, i.revision_id, i.deleted, i.updated_at, r.svg FROM icons i
-         JOIN icon_revisions r ON r.id = i.revision_id WHERE i.name = ? FOR UPDATE'
-    );
+    $stmt = $pdo->prepare(ICON_SELECT . ' WHERE i.name = ? FOR UPDATE');
     $stmt->execute([$name]);
     return $stmt->fetch() ?: null;
 }
@@ -94,6 +133,8 @@ function renameIcon(PDO $pdo, string $from, string $to, int $userId): array {
         }
         $pdo->prepare('DELETE FROM icons WHERE name = ?')->execute([$to]);
     }
+    $pdo->prepare('DELETE FROM icon_tags WHERE icon = ?')->execute([$to]);
+    $pdo->prepare('UPDATE icon_tags SET icon = ? WHERE icon = ?')->execute([$to, $from]);
     $pdo->prepare('UPDATE icon_revisions SET icon = ? WHERE icon = ?')->execute([$to, $from]);
     $pdo->prepare('DELETE FROM icons WHERE name = ?')->execute([$from]);
     addRevision($pdo, $to, $icon['svg'], $userId, "Renamed from \"$from\"");
@@ -137,10 +178,7 @@ function iconsRoute(string $method, array $segments): void {
 
     if ($name === null) {
         if ($method === 'GET') {
-            $rows = db()->query(
-                'SELECT i.name, i.revision_id, i.deleted, i.updated_at, r.svg FROM icons i
-                 JOIN icon_revisions r ON r.id = i.revision_id ORDER BY i.name'
-            )->fetchAll();
+            $rows = db()->query(ICON_SELECT . ' ORDER BY i.name')->fetchAll();
             respond([
                 'icons' => array_map('formatIcon', array_values(array_filter($rows, fn ($r) => !$r['deleted']))),
                 'deleted' => array_values(array_map(fn ($r) => $r['name'], array_filter($rows, fn ($r) => $r['deleted']))),
@@ -153,12 +191,16 @@ function iconsRoute(string $method, array $segments): void {
             $iconName = iconName($input['name'] ?? null);
             $svg = svgField($input['svg'] ?? null);
             $note = noteField($input);
-            $icon = transaction(function (PDO $pdo) use ($iconName, $svg, $user, $note) {
+            $tags = array_key_exists('tags', $input) ? tagsField($input['tags']) : null;
+            $icon = transaction(function (PDO $pdo) use ($iconName, $svg, $user, $note, $tags) {
                 $existing = lockIcon($pdo, $iconName);
                 if ($existing && !$existing['deleted']) {
                     fail(409, "An icon named \"$iconName\" already exists");
                 }
                 addRevision($pdo, $iconName, $svg, (int) $user['id'], $note);
+                if ($tags !== null) {
+                    setTags($pdo, $iconName, $tags, (int) $user['id']);
+                }
                 return lockIcon($pdo, $iconName);
             });
             respond(formatIcon($icon), 201);
@@ -229,6 +271,23 @@ function iconsRoute(string $method, array $segments): void {
             fail(400, 'The new name is the same as the old one');
         }
         $icon = transaction(fn (PDO $pdo) => renameIcon($pdo, $name, $to, (int) $user['id']));
+        respond(formatIcon($icon));
+        return;
+    }
+    if ($sub === 'tags') {
+        if ($method !== 'PUT') {
+            methodNotAllowed();
+        }
+        $user = requireEditor();
+        $tags = tagsField(body()['tags'] ?? null);
+        $icon = transaction(function (PDO $pdo) use ($name, $tags, $user) {
+            $icon = lockIcon($pdo, $name);
+            if (!$icon || $icon['deleted']) {
+                fail(404, "No icon named \"$name\"");
+            }
+            setTags($pdo, $name, $tags, (int) $user['id']);
+            return lockIcon($pdo, $name);
+        });
         respond(formatIcon($icon));
         return;
     }

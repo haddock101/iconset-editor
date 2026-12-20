@@ -1,12 +1,15 @@
 // Export the icon database into src/icons, so git (and the bundled fallback) follow the site.
 //   npm run pull-icons                      from https://iconset.shse.se/api
 //   ICONSET_API=http://127.0.0.1:8787 npm run pull-icons
-// Writes every icon the database has, and removes files of icons deleted there.
+// Writes every icon the database has, and removes files of icons deleted there. Tags the database
+// has for an icon go into src/tags.json (icons it has none for keep theirs).
 // Files the database has never heard of are left alone (run Import on the site for those).
 import { readdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { formatTagsFile } from "../src/tags.js";
 
 const API = (process.env.ICONSET_API ?? "https://iconset.shse.se/api").replace(/\/$/, "");
 const DIR = new URL("../src/icons/", import.meta.url);
+const TAGS_FILE = new URL("../src/tags.json", import.meta.url);
 const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 const res = await fetch(`${API}/icons`);
@@ -35,6 +38,16 @@ for (const name of deleted) {
   await unlink(new URL(`${name}.svg`, DIR));
   counts.removed++;
   console.log(`removed ${name}`);
+}
+
+const tagsBefore = await readFile(TAGS_FILE, "utf8").catch(() => "{}");
+const tags = JSON.parse(tagsBefore);
+for (const icon of icons) if (NAME.test(icon.name) && icon.tags) tags[icon.name] = icon.tags;
+for (const name of deleted) delete tags[name];
+const tagsAfter = formatTagsFile(tags);
+if (tagsAfter !== tagsBefore) {
+  await writeFile(TAGS_FILE, tagsAfter);
+  console.log("changed src/tags.json");
 }
 
 const unknown = [...local].filter((n) => !icons.some((i) => i.name === n) && !deleted.includes(n));

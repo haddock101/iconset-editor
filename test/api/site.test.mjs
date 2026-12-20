@@ -168,6 +168,34 @@ describe("API", { skip }, () => {
     assert.equal((await call("POST", "/icons/import", { icons: [{ name: "delta", svg: SVG }] }, token))[1].imported, 0, "the old name stays known");
   });
 
+  it("keeps tags apart from the revisions; they follow a rename", async () => {
+    let [, body] = await call("GET", "/icons");
+    assert.equal(body.icons.find((i) => i.name === "gamma").tags, null, "no tags yet: the bundled ones apply");
+    let [status] = await call("PUT", "/icons/gamma/tags", { tags: ["x"] });
+    assert.equal(status, 401);
+    [status, body] = await call("PUT", "/icons/gamma/tags", { tags: ["  Trash  Can ", "bin", "trash can", "", "Ärende"] }, token);
+    assert.equal(status, 200);
+    assert.deepEqual(body.tags, ["trash can", "bin", "ärende"], "lowercased, spaces collapsed, no duplicates");
+    assert.equal((await call("GET", "/icons/gamma/revisions", null, token))[1].revisions.length, 1, "no new revision");
+    for (const tags of [["semi;colon"], ["a".repeat(41)], "bin", [1], Array.from({ length: 31 }, (_, i) => `t${i}`)]) {
+      assert.equal((await call("PUT", "/icons/gamma/tags", { tags }, token))[0], 400, JSON.stringify(tags));
+    }
+    assert.equal((await call("PUT", "/icons/beta-nope/tags", { tags: [] }, token))[0], 404);
+
+    [status, body] = await call("POST", "/icons/gamma/rename", { to: "epsilon" }, token);
+    assert.deepEqual(body.tags, ["trash can", "bin", "ärende"]);
+    [status, body] = await call("POST", "/icons", { name: "zeta", svg: SVG, tags: ["new"] }, token);
+    assert.deepEqual([status, body.tags], [201, ["new"]]);
+    [, body] = await call("GET", "/icons");
+    assert.deepEqual(body.icons.find((i) => i.name === "epsilon").tags, ["trash can", "bin", "ärende"]);
+
+    // A database made before tags existed gets the table on the next request.
+    mysql("DROP TABLE icon_tags", DB.name);
+    [status, body] = await call("GET", "/icons");
+    assert.equal(status, 200);
+    assert.equal(body.icons.find((i) => i.name === "epsilon").tags, null);
+  });
+
   it("backup.php dumps the database, and the dump restores", async () => {
     const dir = await mkdtemp(join(tmpdir(), "iconset-backup-"));
     const out = execFileSync("php", [join(ROOT, "api/backup.php"), dir], { env: { ...process.env, ...apiEnv() } }).toString();
@@ -306,12 +334,43 @@ describe("site in the browser", { skip }, () => {
     await editor.close();
   });
 
+  it("edits tags: saved apart from the drawing, found by search, carried by rename and duplicate", async () => {
+    const tags = () => page.js(`document.querySelector('.editor-tags-input').value`);
+    const searchFor = (text) => page.js(`(() => { const s = document.getElementById('icon-search'); s.value = ${JSON.stringify(text)}; s.dispatchEvent(new Event('input')); return [...document.querySelectorAll('.icon-card:not([hidden])')].map(c => c.dataset.name); })()`);
+    await editor.open("bell");
+    assert.equal(await tags(), "notification, alarm, alert, reminder, ring", "the bundled tags until the database has some");
+    const revisions = mysql("SELECT COUNT(*) FROM icon_revisions WHERE icon = 'bell'", DB.name);
+    await page.js(`(() => { const t = document.querySelector('.editor-tags-input'); t.value = 'Notification,  Ding Dong ,'; t.dispatchEvent(new Event('input')); })()`);
+    assert.equal(await editor.status(), "Unsaved changes");
+    await save();
+    assert.equal(await editor.status(), "Tags saved");
+    assert.equal(await tags(), "notification, ding dong");
+    assert.equal(mysql("SELECT COUNT(*) FROM icon_revisions WHERE icon = 'bell'", DB.name), revisions, "no new revision");
+    assert.equal(mysql("SELECT tags FROM icon_tags WHERE icon = 'bell'", DB.name), '["notification","ding dong"]');
+    await editor.close();
+    assert.deepEqual(await searchFor("dong"), ["bell"]);
+
+    // A built-in icon's tags (from src/tags.json) come along when it's renamed.
+    await editor.open("trash");
+    await editor.action("rename");
+    await editor.answer("bin-icon");
+    await page.waitFor(`document.querySelector('.editor-name').textContent === 'bin-icon'`);
+    await page.waitFor(`document.querySelector('[data-name=bin-icon]')?.dataset.search.includes('garbage')`);
+    await editor.action("rename");
+    await editor.answer("trash");
+    await page.waitFor(`document.querySelector('.editor-name').textContent === 'trash'`);
+    await editor.close();
+    assert.deepEqual(await searchFor("garbage"), ["trash"]);
+    await searchFor("");
+  });
+
   it("duplicates, imports the rest, deletes and brings back", async () => {
     await editor.open("bell-off");
     await editor.action("duplicate");
     await editor.answer("bell-two");
     await page.waitFor(`document.querySelector('.editor-name').textContent === 'bell-two'`);
     assert.match(await editor.status(), /^Created “bell-two” \(revision \d+\)$/);
+    assert.equal(mysql("SELECT tags FROM icon_tags WHERE icon = 'bell-two'", DB.name), '["mute","silent","notifications off","quiet","disabled"]', "the copy gets the tags");
     await editor.close();
 
     await page.click("#import-missing");

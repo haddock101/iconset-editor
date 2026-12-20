@@ -57,12 +57,14 @@ function checkBadge(card, { error, warning }) {
  */
 function renderIcons(list) {
   icons = new Map(list.map((icon) => [icon.name, icon]));
-  const cards = list.flatMap(({ name, svg }) => {
+  const cards = list.flatMap(({ name, svg, tags = [] }) => {
     const { svg: icon } = parseSafeSvg(svg);
     if (!icon) return [];
     const card = document.createElement("div");
     card.className = "icon-card";
     card.dataset.name = name;
+    card.dataset.search = [name.replaceAll("-", " "), ...tags].join("\n"); // what search looks in
+    if (tags.length) card.title = `Tags: ${tags.join(", ")}`;
     card.innerHTML = `
       <span class="icon-name">${name}</span>
       <div class="card-actions">
@@ -84,8 +86,8 @@ const search = document.getElementById("icon-search");
 const filter = document.getElementById("icon-filter");
 
 /**
- * Show only the cards whose name contains every word typed ("arrow up" finds arrow-up-right).
- * Hyphens count as spaces, so "arrow-up" works too.
+ * Show only the cards where every word typed is in the name or a tag ("arrow up" finds
+ * arrow-up-right, "bin" finds trash). Hyphens count as spaces, so "arrow-up" works too.
  */
 function applySearch() {
   const words = search.value.toLowerCase().split(/[\s-]+/).filter(Boolean);
@@ -95,7 +97,8 @@ function applySearch() {
   filter.options[2].textContent = `Errors (${count(["error"])})`;
   let shown = 0;
   for (const card of grid.children) {
-    const match = words.every((word) => card.dataset.name.includes(word)) && (!levels || levels.includes(card.dataset.level));
+    const text = card.dataset.search.replaceAll("-", " ");
+    const match = words.every((word) => text.includes(word)) && (!levels || levels.includes(card.dataset.level));
     card.hidden = !match;
     if (match) shown++;
   }
@@ -105,7 +108,7 @@ function applySearch() {
   const empty = document.querySelector(".search-empty");
   empty.hidden = !filtered || shown > 0;
   empty.textContent = words.length
-    ? `No ${levels ? "such " : ""}icon names contain “${search.value.trim()}”.`
+    ? `No ${levels ? "such " : ""}icon names or tags contain “${search.value.trim()}”.`
     : `No icons with ${filter.value === "errors" ? "errors" : "errors or warnings"}.`;
 }
 
@@ -209,6 +212,9 @@ function bindDownloadAll(button) {
       const files = Object.fromEntries(
         [...icons.values()].map(({ name, svg }) => [`${name}.svg`, strToU8(`${svg}\n`)]),
       );
+      // The tags too, by icon name, as in src/tags.json.
+      const tags = Object.fromEntries([...icons.values()].filter((i) => i.tags?.length).map((i) => [i.name, i.tags]));
+      if (Object.keys(tags).length) files["tags.json"] = strToU8(`${JSON.stringify(tags, null, 2)}\n`);
       const zip = zipSync({ "iconset-editor": files }, { level: 9 });
       downloadBlob(new Blob([zip], { type: "application/zip" }), "iconset-editor.zip");
     } finally {

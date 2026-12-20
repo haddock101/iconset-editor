@@ -72,6 +72,12 @@ can add, change and delete icons from the browser and every change is kept as a 
   and saves them as new revisions (`--note "…"` for their history). It only updates icons the
   database already has, and skips any whose version on the site was never in git, i.e. changed on
   the site meanwhile: run `pull-icons` first and compare.
+- **Tags** are kept in their own table (`icon_tags`), not in the revisions: changing them makes no
+  new version of the drawing. They follow an icon when it's renamed and stay when it's deleted.
+  An icon the database has no tags for shows the ones in `src/tags.json`. `pull-icons` writes the
+  database's tags into `src/tags.json`; `push-icons` sends the file's tags for icons the database
+  has none for yet, and reports (doesn't overwrite) icons whose tags were edited on the site.
+  An existing database gets the new table by itself on the first request.
 - `npm run fix-icons` runs the checker's Fix all (see below) on every file in `src/icons` and lists
   what it would fix; `-- --apply` writes the files, to review with `git diff`, commit and send with
   `push-icons`.
@@ -107,13 +113,21 @@ Each icon is a standalone file in [`src/icons/`](src/icons), 24×24 viewBox, `st
 round caps and joins. To add an icon, drop an `.svg` file in that folder: its file name becomes
 its name in the app, and the file's contents are exactly what "click to copy" puts on the clipboard.
 
-**Search** above the grid filters by name: every word typed must appear (`chevron up` finds
-`chevron-up`; hyphens count as spaces). Press `/` anywhere to jump to it, Esc to clear.
+Each icon also has **tags**, words to find it by besides its name (`trash` has delete, remove, bin,
+garbage, discard), kept by icon name in [`src/tags.json`](src/tags.json). Hover an icon to see them.
+
+**Search** above the grid filters by name and tags: every word typed must appear in the name or in
+a tag (`chevron up` finds `chevron-up`, `garbage` finds `trash`; hyphens count as spaces). Press
+`/` anywhere to jump to it, Esc to clear. **Download all icons** puts the tags in the zip too, as
+`tags.json`.
 
 ## Editing icons
 
 Hover an icon and choose **Edit** to open the editor: the SVG markup next to a live preview on a
-24×24 grid (dashed line = 2px keyline), plus previews at 16–48 px.
+24×24 grid (dashed line = 2px keyline), plus previews at 16–48 px. Under the markup, **Tags** lists
+the icon's tags, separated by commas; **Save** (or Enter in the field) saves them with the
+drawing, Revert brings back the saved ones, and Duplicate and Rename take them along. They're
+lowercased, with letters, digits, spaces and hyphens, at most 30 of up to 40 characters.
 
 **Node properties**: put the text cursor in an element and its attributes show as fields under the
 preview; in a path's `d`, the command under the cursor shows instead (a curve's X1 Y1 X2 Y2 X Y, an

@@ -58,8 +58,11 @@ describe("grid", { skip }, () => {
         return [...document.querySelectorAll('.icon-card:not([hidden])')].map(c => c.dataset.name); })()`);
     assert.deepEqual(await search("chevron up"), ["chevron-up"]);
     assert.deepEqual(await search("CHEVRON-UP"), ["chevron-up"]);
+    assert.deepEqual(await search("garbage"), ["trash"], "finds icons by their tags");
+    assert.deepEqual(await search("impossible trav"), ["travel-too-fast"], "words of a tag, even part of one");
+    assert.match(await page.js(`document.querySelector('[data-name=trash]').title`), /^Tags: delete, remove, bin, garbage/);
     assert.deepEqual(await search("zzqx"), []);
-    assert.match(await page.js(`document.querySelector('.search-empty').textContent`), /No icon names contain “zzqx”/);
+    assert.match(await page.js(`document.querySelector('.search-empty').textContent`), /No icon names or tags contain “zzqx”/);
     await page.key("Escape", { keyCode: 27 });
     assert.equal(await page.js(`document.querySelectorAll('.icon-card:not([hidden])').length`), ICON_COUNT, "Esc clears");
     await done();
@@ -77,6 +80,8 @@ describe("grid", { skip }, () => {
     assert.equal(names.length, ICON_COUNT);
     const bell = new TextDecoder().decode(zip["iconset-editor/bell.svg"]);
     assert.equal(bell, readFileSync(join(ROOT, "src/icons/bell.svg"), "utf8"));
+    const tags = JSON.parse(new TextDecoder().decode(zip["iconset-editor/tags.json"]));
+    assert.deepEqual(tags, JSON.parse(readFileSync(join(ROOT, "src/tags.json"), "utf8")), "with the tags");
     await rm(downloads, { recursive: true });
     await done();
   });
@@ -111,6 +116,40 @@ describe("editor", { skip }, () => {
     await sleep(200);
     assert.match(page.dialogs.at(-1), /Discard unsaved changes/);
     assert.equal(await editor.isOpen(), false);
+    await done();
+  });
+
+  it("edits tags: Save writes src/tags.json, search finds them, rename takes them along", async () => {
+    const { page, editor, done } = await app();
+    const tagsFile = () => JSON.parse(readFileSync(join(copy.dir, "src/tags.json"), "utf8"));
+    const setTags = (text) => page.js(`(() => { const t = document.querySelector('.editor-tags-input'); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); })()`);
+    await editor.open("user");
+    assert.equal(await page.js(`document.querySelector('.editor-tags-input').value`), "person, account, profile, member");
+    await setTags("person, teammate; boss");
+    await editor.action("save");
+    assert.match(await editor.status(), /“teammate; boss” isn't a tag/);
+    await setTags("Person, Teammate");
+    assert.equal(await editor.status(), "Unsaved changes");
+    await editor.action("revert");
+    assert.equal(await page.js(`document.querySelector('.editor-tags-input').value`), "person, account, profile, member", "Revert brings back the tags");
+    assert.equal(await editor.status(), "");
+    await setTags("Person, Teammate");
+    await page.js(`document.querySelector('.editor-tags-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    await page.waitFor(`document.querySelector('.editor-status').textContent.startsWith('Tags saved')`);
+    assert.equal(await editor.status(), "Tags saved to src/tags.json");
+    assert.deepEqual(tagsFile().user, ["person", "teammate"]);
+    assert.equal(readFileSync(iconFile("user"), "utf8"), readFileSync(join(ROOT, "src/icons/user.svg"), "utf8"), "the drawing isn't touched");
+    await page.waitFor(`document.querySelector('[data-name=user]').dataset.search.includes('teammate')`);
+
+    await editor.action("rename");
+    await editor.answer("user-solo");
+    await page.waitFor(`document.querySelector('.editor-name').textContent === 'user-solo'`);
+    await page.waitFor(`document.querySelector('[data-name=user-solo]')?.dataset.search.includes('teammate')`);
+    assert.deepEqual([tagsFile().user, tagsFile()["user-solo"]], [undefined, ["person", "teammate"]]);
+    await editor.action("rename");
+    await editor.answer("user");
+    await page.waitFor(`document.querySelector('.editor-name').textContent === 'user'`);
+    await page.waitFor(`document.querySelector('[data-name=user]')?.dataset.search.includes('teammate')`);
     await done();
   });
 

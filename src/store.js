@@ -1,6 +1,7 @@
 import { apiEnabled, ApiError, request, session } from "./api.js";
 
 const FILE_ENDPOINT = "/__iconset/icons/";
+const TAGS_ENDPOINT = "/__iconset/tags/";
 export const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /**
@@ -12,7 +13,8 @@ export const NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
  * - "files": `npm run dev` without VITE_API_URL. Saves write src/icons through the dev-server
  *   plugin; no accounts, delete or history (rename renames the file).
  *
- * Icons are {name, svg, revision}; revision is null for icons the database doesn't have.
+ * Icons are {name, svg, revision, tags}; revision is null for icons the database doesn't have.
+ * Tags come from the database when it has them for the icon, otherwise from src/tags.json.
  */
 export function createStore(bundled) {
   const mode = apiEnabled ? "api" : "files";
@@ -35,7 +37,10 @@ export function createStore(bundled) {
     /** Every icon to show, sorted by name. */
     list() {
       const all = new Map(builtIn.filter((icon) => !deleted.has(icon.name)).map((icon) => [icon.name, { ...icon, revision: null }]));
-      for (const icon of stored.values()) all.set(icon.name, icon);
+      for (const icon of stored.values()) {
+        const bundledTags = builtIn.find((b) => b.name === icon.name)?.tags;
+        all.set(icon.name, { ...icon, tags: icon.tags ?? bundledTags ?? [] });
+      }
       return [...all.values()].sort((a, b) => (a.name < b.name ? -1 : 1));
     },
 
@@ -99,18 +104,29 @@ export function createStore(bundled) {
     async save(name, svg, base = store.get(name)?.revision) {
       if (mode === "files") {
         await writeFile("PUT", name, { svg });
-        return remember({ name, svg, revision: null });
+        return remember({ ...store.get(name), svg });
       }
       if (base == null) base = await importOne(name);
       return remember(await request("PUT", `/icons/${name}`, { svg, base_revision: base }));
     },
 
-    async create(name, svg) {
+    async create(name, svg, tags = []) {
       if (mode === "files") {
         await writeFile("POST", name, { svg });
-        return remember({ name, svg, revision: null });
+        remember({ name, svg, revision: null, tags: [] });
+        return tags.length ? store.setTags(name, tags) : store.get(name);
       }
-      return remember(await request("POST", "/icons", { name, svg }));
+      return remember(await request("POST", "/icons", { name, svg, tags }));
+    },
+
+    /** Replace an icon's tags (not a new revision: the drawing's history doesn't change). */
+    async setTags(name, tags) {
+      if (mode === "files") {
+        await writeFile("PUT", name, { tags }, TAGS_ENDPOINT);
+        return remember({ ...store.get(name), tags });
+      }
+      if (store.get(name)?.revision == null) await importOne(name);
+      return remember(await request("PUT", `/icons/${name}/tags`, { tags }));
     },
 
     /** Rename, taking the whole history along; the old name is left as deleted. */
@@ -121,11 +137,14 @@ export function createStore(bundled) {
         builtIn = builtIn.filter((b) => b.name !== name); // HMR brings the renamed file soon after
         return remember(icon);
       }
-      if (store.get(name)?.revision == null) await importOne(name);
+      const { revision, tags } = store.get(name);
+      if (revision == null) await importOne(name);
       const icon = await request("POST", `/icons/${name}/rename`, { to });
       stored.delete(name);
       deleted.add(name);
-      return remember(icon);
+      remember(icon);
+      // Tags from src/tags.json are filed under the old name: give the new one them for real.
+      return icon.tags === null && tags.length ? store.setTags(to, tags) : store.get(to);
     },
 
     async remove(name) {
@@ -177,8 +196,8 @@ export function createStore(bundled) {
   return store;
 }
 
-async function writeFile(method, name, body) {
-  const res = await fetch(FILE_ENDPOINT + encodeURIComponent(name), {
+async function writeFile(method, name, body, endpoint = FILE_ENDPOINT) {
+  const res = await fetch(endpoint + encodeURIComponent(name), {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

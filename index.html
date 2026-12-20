@@ -118,6 +118,10 @@
       <div class="editor-body">
         <div class="editor-source">
           <textarea class="editor-code" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="SVG markup"></textarea>
+          <label class="editor-tags">
+            <span class="editor-tags-label">Tags</span>
+            <input type="text" class="editor-tags-input" placeholder="Words to find it by, separated by commas" title="Search finds the icon by these as well as its name. Saved with Save." autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          </label>
           <section class="check" aria-label="Checker">
             <h3 class="check-title">Check <span class="check-summary"></span><button type="button" class="button check-fix-all" data-action="fixAll" title="Apply every fix below except Fit, as one step" hidden>Fix all</button></h3>
             <ol class="check-list"></ol>
@@ -133,7 +137,7 @@
               <button type="button" class="button compare-toggle" aria-haspopup="true" aria-expanded="false" title="Show another icon, the saved version or a revision faintly behind this one">Compare</button>
               <div class="compare-menu" hidden>
                 <button type="button" class="button compare-saved" title="The icon as it was saved, to see what your changes did">Saved version</button>
-                <input type="text" class="compare-name" list="compare-names" placeholder="Icon name" aria-label="Icon to compare with" />
+                <input type="text" class="compare-name" list="compare-names" placeholder="Icon name" aria-label="Icon to compare with" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
                 <datalist id="compare-names"></datalist>
                 <button type="button" class="button compare-off">Off</button>
               </div>

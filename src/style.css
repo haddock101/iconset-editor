@@ -1422,6 +1422,33 @@ html:has(.editor[open]) {
   min-width: 0;
 }
 
+.editor-tags {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  font-size: 0.85rem;
+}
+
+.editor-tags-label {
+  color: var(--muted);
+}
+
+.editor-tags-input {
+  flex: 1;
+  min-width: 0;
+  padding: calc(var(--gap) / 2) var(--gap);
+  border: 0;
+  border-radius: 5px;
+  background: var(--card-bg);
+  box-shadow: var(--inset-shadow);
+  color: inherit;
+  font: inherit;
+}
+
+.editor-tags-input:read-only {
+  box-shadow: none;
+}
+
 /* At a fixed editor size the markup takes the room the checker leaves. */
 @media (min-width: 768px) {
   .editor-source {
