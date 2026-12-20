@@ -138,10 +138,11 @@ const FIX_ORDER = ["duplicate", "syntax", "empty", "zero", "extra", "paint", "ro
 
 /**
  * Apply every fix Fix all includes, one at a time (each on the text the last one left), until
- * none is left. `run(fix, text)` runs one fix; the default only knows apply, the editor's also
- * does the DOM ones. Returns { text, fixed } (how many fixes changed something).
+ * none is left. `run(fix, text)` runs one fix; the default only knows apply (and skips Clean up
+ * and Fit, which need the DOM), the editor's also does those. Returns { text, fixed } (how many
+ * fixes changed something).
  */
-export function fixAll(text, run = (fix, t) => fix.apply(t)) {
+export function fixAll(text, run = (fix, t) => (fix.apply ? fix.apply(t) : t)) {
   const tried = new Set(); // fixes that changed nothing, so they aren't tried again
   let fixed = 0;
   for (let round = 0; round < 500; round++) {

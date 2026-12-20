@@ -64,6 +64,9 @@ can add, change and delete icons from the browser and every change is kept as a 
   and saves them as new revisions (`--note "…"` for their history). It only updates icons the
   database already has, and skips any whose version on the site was never in git, i.e. changed on
   the site meanwhile: run `pull-icons` first and compare.
+- `npm run fix-icons` runs the checker's Fix all (see below) on every file in `src/icons` and lists
+  what it would fix; `-- --apply` writes the files, to review with `git diff`, commit and send with
+  `push-icons`.
 
 Running it locally (PHP 8.1+ and MySQL):
 

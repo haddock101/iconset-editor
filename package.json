@@ -17,6 +17,7 @@
     "dev:api": "VITE_API_URL=http://127.0.0.1:8787 vite",
     "pull-icons": "node scripts/pull-icons.mjs",
     "push-icons": "node scripts/push-icons.mjs",
+    "fix-icons": "node scripts/fix-icons.mjs",
     "backup:pull": "rsync -av shse.se@ssh.simply.com:iconset-backups/ backups/"
   },
   "devDependencies": {
