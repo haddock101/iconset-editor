@@ -987,7 +987,8 @@ html:has(.editor[open]) {
   white-space: nowrap;
 }
 
-.account-dialog {
+.account-dialog,
+.export-dialog {
   width: min(24rem, 100vw - 2rem);
   padding: calc(var(--gap) * 1.5);
   border: 0;
@@ -997,34 +998,40 @@ html:has(.editor[open]) {
   box-shadow: 0 10px 40px rgb(0 0 0 / 0.35);
 }
 
-.account-dialog::backdrop {
+.account-dialog::backdrop,
+.export-dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
 
-.account-form {
+.account-form,
+.export-form {
   display: grid;
   gap: var(--gap);
 }
 
-.account-form h2 {
+.account-form h2,
+.export-form h2 {
   margin: 0;
   font-size: 1.2rem;
   font-weight: 200;
 }
 
 .account-intro,
-.account-message {
+.account-message,
+.export-message {
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
 .account-intro:empty,
-.account-message:empty {
+.account-message:empty,
+.export-message:empty {
   display: none;
 }
 
-.account-message {
+.account-message,
+.export-message {
   color: #f85a3e;
 }
 
@@ -1049,13 +1056,15 @@ html:has(.editor[open]) {
   font-size: 0.9rem;
 }
 
-.account-actions {
+.account-actions,
+.export-actions {
   display: flex;
   align-items: center;
   gap: calc(var(--gap) / 2);
 }
 
-.account-actions .spacer {
+.account-actions .spacer,
+.export-actions .spacer {
   flex: 1;
 }
 
@@ -1675,5 +1684,88 @@ html:has(.editor[open]) {
 .history-compare {
   flex-shrink: 0;
   padding: 0.15rem 0.5rem;
+  font-size: 0.7rem;
+}
+
+/* Export dialog */
+.export-dialog {
+  width: min(30rem, 100vw - 2rem);
+}
+
+.export-form fieldset {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.8rem;
+}
+
+.export-form legend {
+  margin-bottom: 0.35rem;
+  padding: 0;
+  font-size: 0.75rem;
+}
+
+.export-formats label,
+.export-scope label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.export-formats b {
+  font-weight: 600;
+}
+
+.export-formats span {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.export-sizes {
+  grid-template-columns: repeat(auto-fill, minmax(3.75rem, 1fr));
+}
+
+.export-sizes legend {
+  grid-column: 1 / -1;
+}
+
+.export-options {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: 7px;
+  background: var(--card-bg);
+}
+
+.export-options[hidden] {
+  display: none;
+}
+
+.export-options .field input {
+  background: var(--bg);
+}
+
+.export-options .field input[type="color"] {
+  height: 2.1rem;
+  padding: 0.15rem;
+}
+
+.export-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap);
+}
+
+.export-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.export-hint code {
   font-size: 0.7rem;
 }

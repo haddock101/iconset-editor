@@ -28,10 +28,11 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
 
 - [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete),
   rounding, moving and scaling (every subpath of every icon), and the checker and its fixes
-  (Fix all on every icon moves no point more than 0.05). Only needs Node; `npm run test:unit`
+  (Fix all on every icon moves no point more than 0.05), applying transforms, and the export
+  formats (every icon's React component, compiled and run, draws exactly the icon). Only needs Node; `npm run test:unit`
   runs just these.
 - [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
-  zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
+  export (SVG, sprite, PNG, React), the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
   (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
   undo, the checker's badges, list and fixes, move & scale, compare, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
@@ -118,8 +119,24 @@ garbage, discard), kept by icon name in [`src/tags.json`](src/tags.json). Hover 
 
 **Search** above the grid filters by name and tags: every word typed must appear in the name or in
 a tag (`chevron up` finds `chevron-up`, `garbage` finds `trash`; hyphens count as spaces). Press
-`/` anywhere to jump to it, Esc to clear. **Download all icons** puts the tags in the zip too, as
-`tags.json`.
+`/` anywhere to jump to it, Esc to clear.
+
+**Export icons…** downloads all icons, or just the ones search (and the checker filter) shows
+([src/export.js](src/export.js)), as:
+
+- **SVG files**: a zip with each icon's file as it is;
+- **SVG sprite**: one `iconset-editor-sprite.svg` with a `<symbol id="icon-bell">` per icon (the
+  prefix can be changed), drawn with `<svg><use href="iconset-editor-sprite.svg#icon-bell"/></svg>`
+  in the text color; ids inside icons get the icon's name in front, so they can't clash;
+- **React**: a zip with a component per icon (`BellIcon.jsx`; the `Icon` suffix keeps names like
+  `Map` off JavaScript's own), an `index.js` and TypeScript types. Props: `size` (default 24),
+  `strokeWidth`, and any other for the `<svg>` (`className`, `color`, `aria-label`, a `ref`);
+- **Vue**: the same as single-file components (`BellIcon.vue`) with an `index.js`;
+- **PNG**: a zip with a folder per size (16–512 px), in the color and stroke width picked (they
+  start as the page's);
+- **JSON**: every icon's name, tags and markup in one file.
+
+The zips include the tags as `tags.json`. The dialog remembers what was picked.
 
 ## Editing icons
 

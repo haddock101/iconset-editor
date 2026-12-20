@@ -2,7 +2,7 @@
 // project: saving, duplicating and renaming change that copy, never src/icons.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -68,20 +68,61 @@ describe("grid", { skip }, () => {
     await done();
   });
 
-  it("downloads every icon, unchanged, as one zip", async () => {
+  it("exports every icon or the ones shown: SVG files, sprite, PNG, React", async () => {
     const { page, done } = await app();
     const downloads = await mkdtemp(join(tmpdir(), "iconset-dl-"));
     await page.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads, eventsEnabled: true });
-    const finished = new Promise((resolve) => page.on((d) => d.method === "Browser.downloadProgress" && d.params.state === "completed" && resolve()));
-    await page.js(`document.getElementById('download-all').click()`);
-    await Promise.race([finished, sleep(10000)]);
-    const zip = unzipSync(await readFile(join(downloads, "iconset-editor.zip")));
-    const names = Object.keys(zip).filter((n) => n.endsWith(".svg"));
-    assert.equal(names.length, ICON_COUNT);
-    const bell = new TextDecoder().decode(zip["iconset-editor/bell.svg"]);
-    assert.equal(bell, readFileSync(join(ROOT, "src/icons/bell.svg"), "utf8"));
+    /** Pick a format (and run extra setup in the dialog), download, and return the file. */
+    const exportAs = async (format, setup = "") => {
+      const finished = new Promise((resolve) => page.on((d) => d.method === "Browser.downloadProgress" && d.params.state === "completed" && resolve()));
+      await page.js(`(() => { document.getElementById('export-button').click(); const f = document.querySelector('.export-form');
+        f.elements.format.value = ${JSON.stringify(format)}; f.dispatchEvent(new Event('change')); ${setup}
+        f.requestSubmit(); })()`);
+      await Promise.race([finished, sleep(20000)]);
+      assert.equal(await page.js(`document.getElementById('export').open`), false, "the dialog closes");
+      const [file] = (await readdir(downloads)).filter((f) => !f.endsWith(".crdownload"));
+      const data = await readFile(join(downloads, file));
+      await rm(join(downloads, file));
+      return { file, data };
+    };
+
+    let { file, data } = await exportAs("svg");
+    assert.equal(file, "iconset-editor.zip");
+    let zip = unzipSync(data);
+    assert.equal(Object.keys(zip).filter((n) => n.endsWith(".svg")).length, ICON_COUNT);
+    assert.equal(new TextDecoder().decode(zip["iconset-editor/bell.svg"]), readFileSync(join(ROOT, "src/icons/bell.svg"), "utf8"));
     const tags = JSON.parse(new TextDecoder().decode(zip["iconset-editor/tags.json"]));
     assert.deepEqual(tags, JSON.parse(readFileSync(join(ROOT, "src/tags.json"), "utf8")), "with the tags");
+
+    // With a search, the icons it shows are picked.
+    await page.js(`(() => { const i = document.getElementById('icon-search'); i.value = 'chevron'; i.dispatchEvent(new Event('input')); })()`);
+    ({ file, data } = await exportAs("sprite", `f.elements.prefix.value = 'fi-';`));
+    assert.equal(file, "iconset-editor-sprite.svg");
+    assert.deepEqual([...data.toString().matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]), ["fi-chevron-down", "fi-chevron-left", "fi-chevron-right", "fi-chevron-up"]);
+
+    ({ file, data } = await exportAs("png", `for (const b of f.querySelectorAll('[name=size]')) b.checked = ['16', '64'].includes(b.value); f.elements.color.value = '#ff0000'; f.elements.strokeWidth.value = '2';`));
+    zip = unzipSync(data);
+    const pngs = Object.keys(zip).filter((n) => n.endsWith(".png")).sort();
+    assert.equal(pngs.length, 8);
+    assert.equal(pngs[0], "iconset-editor-png/16/chevron-down.png");
+    const png = zip["iconset-editor-png/64/chevron-down.png"];
+    const view = new DataView(png.buffer, png.byteOffset);
+    assert.deepEqual([view.getUint32(16), view.getUint32(20)], [64, 64], "64 × 64 pixels");
+    const ink = await page.js(`(async () => {
+      const img = new Image(); img.src = 'data:image/png;base64,${Buffer.from(png).toString("base64")}'; await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }); const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, 64, 64).data; let red = 0, other = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60 ? red++ : other++);
+      return { red, other }; })()`);
+    assert.ok(ink.red > 30 && ink.other === 0, `drawn in the chosen color: ${JSON.stringify(ink)}`);
+
+    await page.js(`(() => { const i = document.getElementById('icon-search'); i.value = ''; i.dispatchEvent(new Event('input')); })()`);
+    ({ file, data } = await exportAs("react"));
+    zip = unzipSync(data);
+    assert.equal(file, "iconset-editor-react.zip");
+    assert.equal(Object.keys(zip).filter((n) => n.endsWith(".jsx")).length, ICON_COUNT);
+    assert.match(new TextDecoder().decode(zip["iconset-editor-react/index.d.ts"]), /export declare const BellIcon: Icon;/);
+    assert.equal(await page.js(`JSON.parse(localStorage.getItem('iconset-editor.export')).format`), "react", "remembers the choice");
     await rm(downloads, { recursive: true });
     await done();
   });

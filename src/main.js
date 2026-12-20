@@ -1,7 +1,8 @@
 import "./style.css";
 import { ICONS } from "./icons.js";
 import { createEditor } from "./editor.js";
-import { copyText, downloadBlob, flashLabel } from "./files.js";
+import { copyText, flashLabel } from "./files.js";
+import { bindExport } from "./export-dialog.js";
 import { parseSafeSvg } from "./clean-svg.js";
 import { createStore } from "./store.js";
 import { session } from "./api.js";
@@ -203,24 +204,18 @@ function renderSwatches(container) {
   });
 }
 
-/** Zip every icon file, as-is, into one download. The zip library is only loaded on first use. */
-function bindDownloadAll(button) {
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    try {
-      const { zipSync, strToU8 } = await import("fflate");
-      const files = Object.fromEntries(
-        [...icons.values()].map(({ name, svg }) => [`${name}.svg`, strToU8(`${svg}\n`)]),
-      );
-      // The tags too, by icon name, as in src/tags.json.
-      const tags = Object.fromEntries([...icons.values()].filter((i) => i.tags?.length).map((i) => [i.name, i.tags]));
-      if (Object.keys(tags).length) files["tags.json"] = strToU8(`${JSON.stringify(tags, null, 2)}\n`);
-      const zip = zipSync({ "iconset-editor": files }, { level: 9 });
-      downloadBlob(new Blob([zip], { type: "application/zip" }), "iconset-editor.zip");
-    } finally {
-      button.disabled = false;
-    }
-  });
+/** What the Export dialog exports: every icon, or the cards search and the filter leave. */
+function exportIcons() {
+  const all = [...icons.values()];
+  const shown = [...grid.children].filter((card) => !card.hidden).map((card) => icons.get(card.dataset.name));
+  return { all, shown };
+}
+
+/** The page's icon color (as #rrggbb) and stroke width, to start PNG exports from. */
+function iconStyle() {
+  const rgb = getComputedStyle(grid.querySelector(".icon") ?? grid).color.match(/\d+(\.\d+)?/g) ?? [0, 0, 0];
+  const color = `#${rgb.slice(0, 3).map((v) => Math.round(Number(v)).toString(16).padStart(2, "0")).join("")}`;
+  return { color, strokeWidth: document.getElementById("stroke-width").value };
 }
 
 function bindDarkMode(checkbox) {
@@ -236,7 +231,7 @@ renderSwatches(document.querySelector(".swatches"));
 bindSlider("stroke-width", "--icon-stroke");
 bindSlider("icon-size", "--icon-size");
 bindDarkMode(document.getElementById("dark-mode"));
-bindDownloadAll(document.getElementById("download-all"));
+bindExport({ button: document.getElementById("export-button"), dialog: document.getElementById("export"), getIcons: exportIcons, getStyle: iconStyle });
 bindImport(document.getElementById("import-missing"));
 document.getElementById("new-icon").addEventListener("click", () => editor.create());
 

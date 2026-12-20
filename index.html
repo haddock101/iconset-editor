@@ -81,7 +81,7 @@
           </div>
           <div class="side-buttons">
             <button type="button" id="new-icon" class="button" hidden>New icon</button>
-            <button type="button" id="download-all" class="button">Download all icons (.zip)</button>
+            <button type="button" id="export-button" class="button" aria-haspopup="dialog">Export icons…</button>
           </div>
         </div>
       </section>
@@ -183,6 +183,51 @@
         <button type="button" class="button" data-action="copy">Copy</button>
         <button type="button" class="button button--primary" data-action="save">Save</button>
       </footer>
+    </dialog>
+
+    <dialog id="export" class="export-dialog" aria-labelledby="export-title">
+      <form class="export-form" method="dialog">
+        <h2 id="export-title">Export icons</h2>
+        <fieldset class="export-formats">
+          <legend>Format</legend>
+          <label><input type="radio" name="format" value="svg" checked /> <b>SVG files</b> <span>one .svg per icon, as they are (.zip)</span></label>
+          <label><input type="radio" name="format" value="sprite" /> <b>SVG sprite</b> <span>one .svg with a &lt;symbol&gt; per icon</span></label>
+          <label><input type="radio" name="format" value="react" /> <b>React</b> <span>a component per icon, with TypeScript types (.zip)</span></label>
+          <label><input type="radio" name="format" value="vue" /> <b>Vue</b> <span>a single-file component per icon (.zip)</span></label>
+          <label><input type="radio" name="format" value="png" /> <b>PNG</b> <span>images at the sizes and color you pick (.zip)</span></label>
+          <label><input type="radio" name="format" value="json" /> <b>JSON</b> <span>names, tags and markup in one file</span></label>
+        </fieldset>
+        <div class="export-options" data-for="sprite">
+          <label class="field">
+            <span>Symbol id prefix</span>
+            <input name="prefix" type="text" value="icon-" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          </label>
+          <p class="export-hint">Draw one with <code>&lt;svg&gt;&lt;use href="iconset-editor-sprite.svg#<span class="export-prefix">icon-</span>bell"/&gt;&lt;/svg&gt;</code>.</p>
+        </div>
+        <div class="export-options" data-for="react vue">
+          <p class="export-hint">Props: <code>size</code> (default 24), <code>strokeWidth</code>, and anything else for the &lt;svg&gt;. Use them as <code>import { BellIcon } from "./iconset-editor-<span class="export-framework">react</span>"</code>.</p>
+        </div>
+        <div class="export-options" data-for="png">
+          <fieldset class="export-sizes">
+            <legend>Sizes (px)</legend>
+          </fieldset>
+          <div class="export-row">
+            <label class="field"><span>Color</span><input name="color" type="color" value="#000000" /></label>
+            <label class="field"><span>Stroke width</span><input name="strokeWidth" type="number" min="0.25" max="4" step="0.25" value="1" inputmode="decimal" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" /></label>
+          </div>
+        </div>
+        <fieldset class="export-scope">
+          <legend>Icons</legend>
+          <label><input type="radio" name="scope" value="all" checked /> <span class="export-all">All icons</span></label>
+          <label><input type="radio" name="scope" value="shown" /> <span class="export-shown">The icons search shows</span></label>
+        </fieldset>
+        <p class="export-message" role="alert"></p>
+        <div class="export-actions">
+          <span class="spacer"></span>
+          <button type="button" class="button" data-action="cancel">Cancel</button>
+          <button type="submit" class="button button--primary" value="download">Download</button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="account" class="account-dialog" aria-labelledby="account-title">
