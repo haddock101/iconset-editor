@@ -735,7 +735,8 @@ html:has(.editor[open]) {
   display: none;
 }
 
-.prop {
+.prop,
+.box-prop {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -753,7 +754,8 @@ html:has(.editor[open]) {
   gap: 0.35rem;
 }
 
-.prop input[type="text"] {
+.prop input[type="text"],
+.box-prop input {
   width: 100%;
   padding: 0.3rem 0.4rem;
   border: 0;
@@ -764,12 +766,14 @@ html:has(.editor[open]) {
   font: 0.75rem ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-.prop input:focus-visible {
+.prop input:focus-visible,
+.box-prop input:focus-visible {
   outline: 2px solid var(--fg);
   outline-offset: 1px;
 }
 
-.prop input.is-invalid {
+.prop input.is-invalid,
+.box-prop input.is-invalid {
   box-shadow: var(--inset-shadow), 0 0 0 2px #f85a3e;
 }
 
@@ -1467,4 +1471,89 @@ html:has(.editor[open]) {
 /* Keep the fix buttons clear of an overlay scrollbar, which would take their clicks. */
 .check-list {
   padding-right: 12px;
+}
+
+/* ---------- Move & scale ---------- */
+
+/* In the preview's top right corner: no extra row in the panel. */
+.box-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.7rem;
+}
+
+.box-toggle[aria-pressed="true"] {
+  background: var(--node-accent);
+  color: #fff;
+}
+
+.box-whole,
+.box-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.75rem;
+}
+
+.box-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+  gap: calc(var(--gap) / 2);
+}
+
+.box-fields[hidden] {
+  display: none;
+}
+
+.box-lock,
+.box-whole {
+  grid-column: span 2;
+}
+
+.box-flip {
+  padding: 0.2rem 0;
+  font-size: 0.9rem;
+}
+
+/* While moving and scaling, the box takes the place of the command's own fields. */
+.node-props.is-boxing .node-props-types,
+.node-props.is-boxing .node-props-fields {
+  display: none;
+}
+
+.box-move {
+  fill: transparent;
+  pointer-events: all;
+  cursor: move;
+  touch-action: none;
+}
+
+.box-outline {
+  fill: none;
+  stroke: var(--node-accent);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.box-handle {
+  fill: var(--card-bg);
+  stroke: var(--node-accent);
+  stroke-width: 2;
+  pointer-events: all;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.box-handle[data-box="1"],
+.box-handle[data-box="3"] {
+  cursor: nesw-resize;
+}
+
+:root.dark .box-handle {
+  fill: #333;
 }

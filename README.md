@@ -25,12 +25,13 @@ The build includes the PHP API (`api/` is copied to `dist/api`, without `.env`).
 `npm test` runs everything with Node's built-in test runner, no extra packages (about 20 s):
 
 - [`test/unit/`](test/unit): path data parsing and editing (type changes, split, delete),
-  rounding, the checker and its fixes (Fix all on every icon moves no point more than 0.05),
-  on every icon. Only needs Node; `npm run test:unit` runs just these.
+  rounding, moving and scaling (every subpath of every icon), and the checker and its fixes
+  (Fix all on every icon moves no point more than 0.05). Only needs Node; `npm run test:unit`
+  runs just these.
 - [`test/browser/`](test/browser): the app under `npm run dev` in headless Chrome: grid, search,
   zip download, the editor, saving, Duplicate/Rename/New icon, Clean up, Round, paste-to-fit
   (compared pixel by pixel), node properties and handles, shapes kept by type changes and splits,
-  undo, the checker's badges, list and fixes, and the phone layout.
+  undo, the checker's badges, list and fixes, move & scale, and the phone layout.
 - [`test/api/`](test/api): the PHP API and the site with its database: accounts, conflicts,
   history, rename, delete, import, unsafe markup, password reset, and a backup that restores.
 
@@ -123,6 +124,17 @@ command, i.e. its end node: the next command runs from the previous point, and e
 stays where it is. Fields step with ↑/↓
 (⇧ ×10, ⌥ ×0.1); in the markup, ⌥↑/⌥↓ nudges the number at the cursor. Click a shape in the
 preview to jump to its markup. Every change is written into the text, at the value's own place.
+
+**Move & scale** (the button in the preview's corner) puts a box around the shape under the cursor,
+or in a path's `d` around the subpath under it (**Whole path** for all of it): drag inside it to
+move it, its top left corner snapping to the 0.5 grid, or a corner to scale it from the opposite
+one (⌥ for 0.01 steps). Its X, Y, W and H fields move it and scale it from its top left corner (↑/↓
+step them), **Lock ratio** keeps its proportions (always for circles and for arcs whose ellipse is
+tilted), and ⇆ ⇅ flip it. The box is the drawing itself, curves and arcs measured along, so it lines
+up with the keyline. Everything is written into the coordinates, never as a `transform`: stroke
+widths stay 1, relative commands are rewritten from the rounded points (no drift along the path),
+arc radii scale and a flipped arc turns the other way. A whole drag, or typing in one field, is one
+undo step.
 
 **Undo / Redo** (↶ ↷ in the editor's header, ⌘Z / ⇧⌘Z, Ctrl+Z / Ctrl+Y) cover everything: typing in
 the markup and every node property edit. Each edit is one step: a whole handle drag, typing in one

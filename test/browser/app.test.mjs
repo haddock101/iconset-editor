@@ -474,6 +474,67 @@ describe("checker fixes", { skip }, () => {
   });
 });
 
+describe("move and scale", { skip }, () => {
+  it("moves and scales a subpath or a whole path by dragging its box, typing in its fields and flipping", async () => {
+    const { page, editor, done } = await app();
+    await editor.open("bell");
+    const original = await editor.code();
+    const d = async () => (await editor.code()).match(/ d="([^"]*)"/)[1];
+    const box = () => page.js(`[...document.querySelectorAll('.box-fields [data-box]')].map(i => i.value)`);
+    const drag = async (selector, dx, dy) => {
+      const r = await page.js(`JSON.parse(JSON.stringify(document.querySelector('${selector}').getBoundingClientRect()))`);
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2];
+      await page.mouse(x, y, { type: "mousePressed" });
+      for (let k = 1; k <= 4; k++) await page.mouse(x + (dx * k) / 4, y + (dy * k) / 4, { type: "mouseMoved" });
+      await page.mouse(x + dx, y + dy, { type: "mouseReleased" });
+      await sleep(100);
+    };
+
+    // The clapper: subpath 2 of 2.
+    await editor.caretAt("M10.27", 2);
+    assert.equal(await page.js(`document.querySelector('.box-toggle').hidden`), false);
+    await page.click(".box-toggle");
+    assert.equal(await page.js(`document.querySelector('.node-props-title').textContent`), "subpath 2 of 2 · move & scale");
+    assert.deepEqual(await box(), ["10.27", "21", "3.46", "0.996"]);
+    assert.equal(await page.js(`document.querySelectorAll('.box-handle').length`), 4);
+
+    // Dragging inside the box moves it, its top left corner snapping to the grid; the bell stays.
+    const unit = await page.js(`document.querySelector('.editor-canvas').getBoundingClientRect().width / 24`);
+    await drag(".box-move", -unit * 2.2, -unit);
+    assert.equal(await d(), "M18,8c0,7,3,9,3,9H3s3-2,3-9A6,6,0,0,1,18,8M8,20a2,2,0,0,0,3.46,0");
+    await page.click('[data-action="undo"]');
+    assert.equal(await editor.code(), original, "the whole drag is one step");
+
+    // Typing a width scales from the top left corner, keeping the ratio; one step per field.
+    await page.click('.box-fields [data-box="w"]');
+    await page.js(`(() => { const i = document.querySelector('.box-fields [data-box="w"]'); i.value = '6.9'; i.dispatchEvent(new Event('input', { bubbles: true })); i.value = '6.92'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.equal(await d(), "M18,8c0,7,3,9,3,9H3s3-2,3-9A6,6,0,0,1,18,8M10.27,21a4,4,0,0,0,6.92,0");
+    await page.click('[data-action="undo"]');
+    assert.equal(await editor.code(), original);
+
+    // Whole path, flipped upside down: the arc's sweep turns with it.
+    await page.click(".box-whole-input");
+    assert.equal(await page.js(`document.querySelector('.node-props-title').textContent`), "path · move & scale");
+    await page.click('[data-flip="y"]');
+    // Mirrored around the middle of the drawing (y 2 to 21.996, the clapper's arc bottom).
+    assert.equal(await d(), "M18,15.996c0,-7,3,-9,3,-9H3s3,2,3,9A6,6,0,0,0,18,15.996M10.27,2.996a2,2,0,0,1,3.46,0");
+    await page.click('[data-flip="y"]');
+    // Back where it started (a separator written before a minus sign stays: "3,-2").
+    assert.equal((await d()).replace(/,(?=-)/g, ""), original.match(/ d="([^"]*)"/)[1], "flipping twice");
+
+    // A circle only scales the same both ways.
+    await editor.setCode(`${SVG_OPEN}\n  <circle cx="12" cy="12" r="4"/>\n</svg>`);
+    await editor.caretAt("<circle", 2);
+    assert.deepEqual(await page.js(`(() => { const i = document.querySelector('.box-lock input'); return [i.checked, i.disabled]; })()`), [true, true]);
+
+    // Off again: the usual handles and fields are back.
+    await page.click(".box-toggle");
+    assert.equal(await page.js(`document.querySelectorAll('.box-handle').length`), 0);
+    assert.equal(await page.js(`document.querySelector('.node-props-title').textContent`), "circle");
+    await done();
+  });
+});
+
 describe("undo", { skip }, () => {
   const CMD = 4; // ⌘ (Meta) in DevTools modifiers
   const SHIFT = 8;

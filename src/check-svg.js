@@ -379,7 +379,7 @@ function checkPrecision(text, numbers, add) {
 }
 
 /** The reach of a drawn segment: its end points plus points along curves and arcs. */
-function sampleSegment(s, box, where) {
+export function sampleSegment(s, box, where) {
   const STEPS = 24;
   if (s.cubic) {
     const [p0, [c1, c2], p3] = [s.from, s.cubic, s.to];
@@ -404,7 +404,7 @@ function sampleSegment(s, box, where) {
 }
 
 /** A bounding box that remembers which part of the markup reaches each side (`where`). */
-class Extent {
+export class Extent {
   constructor() {
     this.box = [Infinity, Infinity, -Infinity, -Infinity];
     this.where = [null, null, null, null];
@@ -440,7 +440,7 @@ class Extent {
  * attribute's name starts) and whether a transform applies to them, from their own transform
  * attribute or an enclosing element's.
  */
-function scanTags(text) {
+export function scanTags(text) {
   const tags = [];
   const open = []; // enclosing elements: whether each one is transformed
   const pattern =

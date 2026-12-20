@@ -128,11 +128,15 @@
             <div class="editor-grid"></div>
             <div class="editor-render"></div>
             <svg class="editor-handles" aria-hidden="true"></svg>
+            <button type="button" class="button box-toggle" aria-pressed="false" title="Move and scale the shape, or the subpath, under the cursor" hidden>Move &amp; scale</button>
           </div>
           <div class="editor-sizes" aria-label="Actual sizes"></div>
           <p class="editor-error" role="alert"></p>
           <section class="node-props" aria-label="Node properties">
             <h3 class="node-props-title">Properties</h3>
+            <div class="box-fields" hidden>
+              <label class="box-whole" title="Move and scale the whole path, not just the subpath under the cursor"><input type="checkbox" class="box-whole-input" /> Whole path</label>
+            </div>
             <div class="node-props-types" role="group" aria-label="Command type"></div>
             <div class="node-props-fields"></div>
             <p class="node-props-hint"></p>

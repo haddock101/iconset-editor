@@ -3,6 +3,7 @@
 // written into the markup at the exact place the value sits, so the text stays the source of truth.
 
 import { plainInput } from "./ask.js";
+import { shapeAt } from "./transform-svg.js";
 import {
   PLAIN_NUMBER,
   SEGMENT_LABELS,
@@ -34,9 +35,19 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
   const fieldsEl = panel.querySelector(".node-props-fields");
   const hint = panel.querySelector(".node-props-hint");
   const typesEl = panel.querySelector(".node-props-types");
+  const boxToggle = overlay.parentElement.querySelector(".box-toggle");
+  const boxWhole = panel.querySelector(".box-whole");
+  const boxFields = panel.querySelector(".box-fields");
   let current = null; // the selection, with its fields and handles
   let drags = 0;
   let fieldsKey = "";
+  // Move & scale: the shape under the cursor (transform-svg.js) and the mode's settings.
+  let shape = null;
+  let boxMode = false;
+  let whole = false;
+  let lock = true;
+  let boxBase = null; // while typing in a box field: the markup it started from
+  let boxSessions = 0;
 
   /**
    * Write edits into the markup and re-render; the caret follows the text it was in.
@@ -44,17 +55,23 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
    */
   function commit(edits, caret = code.selectionStart, group = null, hold = false) {
     const result = applyEdits(code.value, edits, caret);
-    if (result.text === code.value) return;
+    commitText(result.text, result.caret, group, hold);
+  }
+
+  function commitText(text, caret, group = null, hold = false) {
+    if (text === code.value) return;
     undo.beforeChange();
-    code.value = result.text;
-    code.setSelectionRange(result.caret, result.caret);
+    code.value = text;
+    code.setSelectionRange(caret, caret);
     undo.record(group, { hold });
     code.dispatchEvent(new Event("input")); // the editor re-renders, then calls update()
   }
 
   function update() {
     // A selection (e.g. from the checker) counts as the cursor just inside its start.
-    current = select(code.value, code.selectionStart + (code.selectionEnd > code.selectionStart ? 1 : 0));
+    const caret = code.selectionStart + (code.selectionEnd > code.selectionStart ? 1 : 0);
+    current = select(code.value, caret);
+    shape = current ? shapeAt(code.value, caret, { whole }) : null;
     const svg = render.querySelector("svg");
     svg?.querySelector(".node-highlight")?.remove();
     if (current && svg) {
@@ -71,6 +88,12 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
 
   function renderPanel() {
     panel.classList.toggle("is-empty", !current);
+    boxToggle.hidden = !shape;
+    boxWhole.hidden = !shape || shape.subpaths < 2;
+    const boxing = boxMode && !!shape;
+    panel.classList.toggle("is-boxing", boxing);
+    boxFields.hidden = !boxing;
+    if (boxing) return renderBox();
     if (!current) {
       title.textContent = "Properties";
       hint.textContent = "Put the text cursor in an element, or in a command of a path’s d, to edit it here. Or click a shape in the preview.";
@@ -209,6 +232,205 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
     writeField(input, input.value);
   });
 
+  // ---------- Move & scale ----------
+
+  const BOX_FIELDS = [
+    ["x", "X"],
+    ["y", "Y"],
+    ["w", "W"],
+    ["h", "H"],
+  ];
+  boxFields.prepend(
+    ...BOX_FIELDS.map(([key, label]) => {
+      const el = document.createElement("label");
+      el.className = "box-prop";
+      const input = Object.assign(document.createElement("input"), { type: "text", inputMode: "decimal" });
+      input.dataset.box = key;
+      plainInput(input);
+      el.append(Object.assign(document.createElement("span"), { textContent: label }), input);
+      return el;
+    }),
+    Object.assign(document.createElement("label"), { className: "box-lock", title: "Scale the same both ways" }),
+  );
+  boxWhole.after(flipButton("x", "⇆", "Flip horizontally"), flipButton("y", "⇅", "Flip vertically"));
+  const lockInput = Object.assign(document.createElement("input"), { type: "checkbox", checked: true });
+  boxFields.querySelector(".box-lock").append(lockInput, " Lock ratio");
+
+  function flipButton(axis, label, title) {
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "button box-flip", textContent: label, title });
+    button.dataset.flip = axis;
+    return button;
+  }
+
+  /** The box's fields: x, y, width, height of the drawing, as in the preview. */
+  function renderBox() {
+    const [x0, y0, x1, y1] = shape.box;
+    title.textContent = `${shape.label} · move & scale`;
+    hint.textContent = "Drag inside the box to move it, a corner to scale it (snaps to 0.5; hold ⌥ for 0.01).";
+    const values = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    for (const input of boxFields.querySelectorAll("[data-box]")) {
+      if (input !== document.activeElement) {
+        input.value = formatNumber(values[input.dataset.box]);
+        input.classList.remove("is-invalid");
+      }
+    }
+    lockInput.checked = lock || shape.uniform;
+    lockInput.disabled = shape.uniform;
+    lockInput.parentElement.title = shape.uniform ? "This shape only scales the same both ways" : "Scale the same both ways";
+  }
+
+  const locked = (s) => lock || s.uniform;
+
+  /** Apply a transform to the shape as it was in `base` (so a drag or a typing session doesn't add up rounding). */
+  function transformFrom(base, t, group = null, hold = false) {
+    const result = applyEdits(base.text, base.shape.transform(t), base.caret);
+    commitText(result.text, result.caret, group, hold);
+  }
+
+  const baseNow = () => ({ text: code.value, caret: code.selectionStart, shape });
+
+  boxToggle.addEventListener("click", () => {
+    boxMode = !boxMode;
+    boxToggle.setAttribute("aria-pressed", String(boxMode));
+    update();
+  });
+  boxWhole.addEventListener("change", (event) => {
+    whole = event.target.checked;
+    update();
+  });
+  lockInput.addEventListener("change", () => {
+    lock = lockInput.checked;
+  });
+  boxFields.addEventListener("click", (event) => {
+    const axis = event.target.closest("[data-flip]")?.dataset.flip;
+    if (!axis || !shape) return;
+    const [x0, y0, x1, y1] = shape.box;
+    transformFrom(baseNow(), { scale: axis === "x" ? [-1, 1] : [1, -1], origin: [(x0 + x1) / 2, (y0 + y1) / 2] });
+  });
+  boxFields.addEventListener("focusin", (event) => {
+    if (event.target.dataset.box && shape) boxBase = { ...baseNow(), group: `box:${++boxSessions}` };
+  });
+  boxFields.addEventListener("focusout", () => {
+    boxBase = null;
+  });
+
+  /** A box field's value: move (X, Y) or scale from the top left corner (W, H). */
+  function writeBox(input) {
+    const base = boxBase;
+    if (!base) return;
+    const value = input.value.trim();
+    const [x0, y0, x1, y1] = base.shape.box;
+    const [w, h] = [x1 - x0, y1 - y0];
+    const v = parseFloat(value);
+    const key = input.dataset.box;
+    const size = key === "w" ? w : key === "h" ? h : null;
+    const valid = PLAIN_NUMBER.test(value) && (size === null || (v > 0 && size > 0));
+    input.classList.toggle("is-invalid", !valid);
+    if (!valid) return;
+    let t;
+    if (key === "x") t = { translate: [v - x0, 0] };
+    else if (key === "y") t = { translate: [0, v - y0] };
+    else {
+      const s = v / size;
+      const scale = locked(base.shape) ? [s, s] : key === "w" ? [s, 1] : [1, s];
+      t = { scale, origin: [x0, y0] };
+    }
+    transformFrom(base, t, base.group, true);
+  }
+
+  boxFields.addEventListener("input", (event) => {
+    if (event.target.dataset.box) writeBox(event.target);
+  });
+  boxFields.addEventListener("keydown", (event) => {
+    const input = event.target;
+    const dir = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+    if (!dir || !input.dataset.box || !PLAIN_NUMBER.test(input.value)) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : event.altKey ? 0.1 : 1;
+    input.value = formatNumber(parseFloat(input.value) + dir * step);
+    writeBox(input);
+  });
+
+  /**
+   * Scaling by a corner: the opposite one stays put. Locked, the larger side snaps to the grid;
+   * otherwise the corner does. Never flips or shrinks to nothing (Flip is for that).
+   */
+  function cornerScale(box, i, p, lockRatio, snap) {
+    const [x0, y0, x1, y1] = box;
+    const corners = [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    const [c, a] = [corners[i], corners[(i + 2) % 4]];
+    const [w, h] = [c[0] - a[0], c[1] - a[1]];
+    const MIN = 0.5;
+    let sx = w ? (p[0] - a[0]) / w : 1;
+    let sy = h ? (p[1] - a[1]) / h : 1;
+    if (lockRatio) {
+      // How far along the diagonal the pointer is (a flat shape scales by its width, not its tiny height).
+      let s = ((p[0] - a[0]) * w + (p[1] - a[1]) * h) / (w * w + h * h);
+      const size = Math.max(Math.abs(w), Math.abs(h));
+      s = Math.max(snap(size * s), MIN) / size;
+      sx = sy = s;
+    } else {
+      if (w) sx = Math.max(sx, MIN / Math.abs(w));
+      if (h) sy = Math.max(sy, MIN / Math.abs(h));
+    }
+    return { scale: [sx, sy], origin: a };
+  }
+
+  function drawBox(toScreen, add) {
+    const [x0, y0, x1, y1] = shape.box;
+    const [p, q] = [toScreen([x0, y0]), toScreen([x1, y1])];
+    const PAD = 6; // a line has no width: give it something to grab
+    const rect = { x: Math.min(p[0], q[0]) - PAD, y: Math.min(p[1], q[1]) - PAD, width: Math.abs(q[0] - p[0]) + 2 * PAD, height: Math.abs(q[1] - p[1]) + 2 * PAD };
+    add("rect", { class: "box-move", ...rect, "data-box": "move" });
+    add("rect", { class: "box-outline", x: p[0], y: p[1], width: q[0] - p[0], height: q[1] - p[1] });
+    [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ].forEach((corner, i) => {
+      const [x, y] = toScreen(corner);
+      add("rect", { class: "box-handle", x: x - 5, y: y - 5, width: 10, height: 10, "data-box": i });
+    });
+  }
+
+  function startBoxDrag(event, part) {
+    const ctm = render.querySelector("svg")?.getScreenCTM();
+    if (!ctm || !shape) return;
+    event.preventDefault(); // keep the text cursor (and so the selection) where it is
+    const base = baseNow();
+    const toIcon = (ev) => {
+      const q = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(ctm.inverse());
+      return [q.x, q.y];
+    };
+    const start = toIcon(event);
+    const group = `drag:${++drags}`; // the whole drag is one undo step
+    overlay.classList.add("is-dragging");
+    const move = (ev) => {
+      const step = ev.altKey ? SNAP_FINE : SNAP;
+      const snap = (v) => Math.round(v / step) * step;
+      const p = toIcon(ev);
+      const [x0, y0] = base.shape.box;
+      // Moving puts the box's top left corner on the grid.
+      const t =
+        part === "move"
+          ? { translate: [snap(x0 + p[0] - start[0]) - x0, snap(y0 + p[1] - start[1]) - y0] }
+          : cornerScale(base.shape.box, Number(part), p.map(snap), locked(base.shape), snap);
+      transformFrom(base, t, group, true);
+    };
+    const up = () => {
+      overlay.classList.remove("is-dragging");
+      window.removeEventListener("pointermove", move);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+  }
+
   // ---------- Preview: highlight and handles ----------
 
   function highlight(sel) {
@@ -245,6 +467,7 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
       overlay.append(el);
       return el;
     };
+    if (boxMode && shape) return drawBox(toScreen, add);
     for (const [a, b] of current.ties ?? []) {
       const [p, q] = [toScreen(a), toScreen(b)];
       add("line", { class: "handle-tie", x1: p[0], y1: p[1], x2: q[0], y2: q[1] });
@@ -260,6 +483,8 @@ export function createNodeProps({ code, render, overlay, panel, undo }) {
   }
 
   overlay.addEventListener("pointerdown", (event) => {
+    const part = event.target.dataset?.box;
+    if (part != null) return startBoxDrag(event, part);
     const index = event.target.dataset?.handle;
     if (index == null) return;
     event.preventDefault(); // keep the text cursor (and so the selection) where it is

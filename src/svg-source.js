@@ -605,12 +605,14 @@ export function applyEdits(text, edits, caret) {
     const before = text[edit.start - 1] ?? "";
     const after = text[edit.end] ?? "";
     const glued = /[\d.]/.test(before) && edit.start > 0;
+    // Separate as the markup does nearby: "3,2" where it uses commas, else "3 2".
+    const sep = text.slice(Math.max(0, edit.start - 30), edit.start).includes(",") ? "," : " ";
     let prefix = 0;
     if (glued && !value.startsWith("-") && isNumeric(value)) {
-      value = ` ${value}`;
+      value = `${sep}${value}`;
       prefix = 1;
     }
-    if (isNumeric(edit.value) && (/\d/.test(after) || (after === "." && !edit.value.includes(".")))) value += " ";
+    if (isNumeric(edit.value) && (/\d/.test(after) || (after === "." && !edit.value.includes(".")))) value += sep;
     text = text.slice(0, edit.start) + value + text.slice(edit.end);
     const delta = value.length - (edit.end - edit.start);
     if (caret >= edit.end) newCaret += delta;
